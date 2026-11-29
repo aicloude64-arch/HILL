@@ -1,0 +1,6 @@
+{
+  "name": "Crestline Climb",
+  "description": "A 2D off-road physics hill-climbing racing game with spring-damper suspension, stunts, fuel management, vehicle upgrades, and multi-biome tracks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

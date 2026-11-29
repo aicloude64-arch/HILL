@@ -1,0 +1,1639 @@
+import { SoundEngine } from './audio';
+import { STAGES, VEHICLES } from './catalog';
+import { ParticleSystem } from './particles';
+import { PickupItem, TerrainProp, TerrainSystem } from './terrain';
+import {
+  CrashReason,
+  GameState,
+  HudSnapshot,
+  RunSummary,
+  StageId,
+  StageSpec,
+  UpgradeLevels,
+  VehicleId,
+  VehicleSpec,
+} from './types';
+
+interface WheelSim {
+  contact: boolean;
+  compression: number;
+  spinAngle: number;
+  worldX: number;
+  worldY: number;
+  skidIntensity: number;
+}
+
+export interface EngineCallbacks {
+  onHudUpdate: (hud: HudSnapshot) => void;
+  onGameOver: (summary: RunSummary) => void;
+}
+
+export class HillClimbEngine {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private sound: SoundEngine;
+  private callbacks: EngineCallbacks;
+
+  private terrain: TerrainSystem;
+  private particles: ParticleSystem;
+
+  private state: GameState = 'TITLE_MENU';
+  private stageId: StageId = 'countryside';
+  private vehicleId: VehicleId = 'jeep';
+  private stage: StageSpec = STAGES.countryside;
+  private vehicle: VehicleSpec = VEHICLES.jeep;
+  private upgrades: UpgradeLevels = { engine: 1, suspension: 1, tires: 1, fuel: 1 };
+  private bestDistance = 0;
+  private totalBankCoins = 0;
+
+  // Physics state (world meters, +Y up)
+  private x = 4;
+  private y = 1.2;
+  private vx = 0;
+  private vy = 0;
+  private angle = 0;
+  private angVel = 0;
+  private wheels: [WheelSim, WheelSim] = [
+    { contact: false, compression: 0, spinAngle: 0, worldX: 0, worldY: 0, skidIntensity: 0 },
+    { contact: false, compression: 0, spinAngle: 0, worldX: 0, worldY: 0, skidIntensity: 0 },
+  ];
+
+  // Run counters
+  private fuel = 100;
+  private maxFuel = 100;
+  private maxDistance = 0;
+  private pickupCoins = 0;
+  private stuntCoins = 0;
+  private milestoneCoins = 0;
+  private flipsCount = 0;
+  private maxAirSeconds = 0;
+  private nextMilestone = 100;
+
+  // Stunt tracking
+  private airTime = 0;
+  private airAngleAccum = 0;
+  private wheelieTime = 0;
+  private wheelieTickTimer = 0;
+
+  // Crash / end state timers
+  private crashed = false;
+  private crashReason: CrashReason = 'NECK_FLIP';
+  private endDelayTimer = 0;
+  private outOfFuelStoppedTimer = 0;
+  private hitstopTimer = 0;
+
+  // Camera
+  private camX = 4;
+  private camY = 2;
+  private camZoom = 1;
+  private shakeMag = 0;
+
+  // Inputs
+  private gasHeld = false;
+  private brakeHeld = false;
+  private liftHeld = false;
+  private liftQueued = false;
+  private liftCooldown = 0;
+  private readonly liftMaxCooldown = 2.0;
+
+  // Loop
+  private rafId: number | null = null;
+  private lastTimestamp = 0;
+  private physicsAccumulator = 0;
+  private hudEmitTimer = 0;
+  private exhaustTimer = 0;
+  private clockTime = 0;
+
+  // Starfield cache for Moon stage
+  private stars: Array<{ x: number; y: number; r: number; twinkle: number }> = [];
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    sound: SoundEngine,
+    callbacks: EngineCallbacks
+  ) {
+    this.canvas = canvas;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      throw new Error('Could not initialize 2D canvas context');
+    }
+    this.ctx = context;
+    this.sound = sound;
+    this.callbacks = callbacks;
+
+    this.terrain = new TerrainSystem(this.stageId);
+    this.particles = new ParticleSystem();
+
+    for (let i = 0; i < 90; i++) {
+      this.stars.push({
+        x: ((Math.sin(i * 91.7) * 43758.5) % 1 + 1) % 1,
+        y: (((Math.cos(i * 47.3) * 29183.1) % 1 + 1) % 1) * 0.68,
+        r: 0.7 + (i % 3) * 0.55,
+        twinkle: i * 0.7,
+      });
+    }
+
+    this.resetWorld();
+  }
+
+  public configure(params: {
+    stageId: StageId;
+    vehicleId: VehicleId;
+    upgrades: UpgradeLevels;
+    bestDistance: number;
+    totalCoins: number;
+  }): void {
+    const stageChanged = this.stageId !== params.stageId;
+    this.stageId = params.stageId;
+    this.vehicleId = params.vehicleId;
+    this.upgrades = { ...params.upgrades };
+    this.bestDistance = params.bestDistance;
+    this.totalBankCoins = params.totalCoins;
+
+    this.stage = STAGES[this.stageId];
+    this.vehicle = VEHICLES[this.vehicleId];
+
+    if (stageChanged || this.state === 'TITLE_MENU') {
+      this.terrain.reset(this.stageId);
+      if (this.state === 'TITLE_MENU') {
+        this.resetWorld();
+      }
+    }
+  }
+
+  public setInputs(gas: boolean, brake: boolean): void {
+    this.gasHeld = gas;
+    this.brakeHeld = brake;
+  }
+
+  public setLiftHeld(held: boolean): void {
+    if (held && !this.liftHeld) {
+      this.liftQueued = true;
+    }
+    this.liftHeld = held;
+  }
+
+  public triggerLift(): void {
+    this.liftQueued = true;
+  }
+
+  public startRun(): void {
+    this.state = 'PLAYING';
+    this.resetWorld();
+    this.sound.unlock();
+    this.sound.startEngine();
+    this.emitHud();
+  }
+
+  public setState(nextState: GameState): void {
+    this.state = nextState;
+    if (nextState === 'PLAYING') {
+      this.sound.unlock();
+      this.sound.startEngine();
+    } else {
+      this.sound.stopEngine();
+    }
+    if (nextState === 'TITLE_MENU') {
+      this.gasHeld = false;
+      this.brakeHeld = false;
+      this.liftHeld = false;
+      this.liftQueued = false;
+      this.resetWorld();
+    }
+  }
+
+  public getState(): GameState {
+    return this.state;
+  }
+
+  public startLoop(): void {
+    if (this.rafId !== null) return;
+    this.lastTimestamp = performance.now();
+    const tick = (now: number) => {
+      const rawDt = (now - this.lastTimestamp) / 1000;
+      this.lastTimestamp = now;
+      const dt = Math.min(Math.max(rawDt, 0), 0.05);
+
+      this.update(dt);
+      this.render();
+
+      this.rafId = window.requestAnimationFrame(tick);
+    };
+    this.rafId = window.requestAnimationFrame(tick);
+  }
+
+  public destroy(): void {
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.sound.stopEngine();
+  }
+
+  public resize(width: number, height: number, dpr: number): void {
+    const targetW = Math.max(1, Math.floor(width * dpr));
+    const targetH = Math.max(1, Math.floor(height * dpr));
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+    }
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  private resetWorld(): void {
+    this.terrain.reset(this.stageId);
+    this.particles.clear();
+
+    this.x = 4;
+    const h0 = this.terrain.getHeight(this.x);
+    this.y = h0 + this.vehicle.wheelRadius + this.vehicle.suspensionRest * 0.78;
+    this.vx = 0;
+    this.vy = 0;
+    this.angle = 0;
+    this.angVel = 0;
+
+    this.maxFuel = this.vehicle.fuelCapacity * (1 + (this.upgrades.fuel - 1) * 0.14);
+    this.fuel = this.maxFuel;
+
+    this.maxDistance = 0;
+    this.pickupCoins = 0;
+    this.stuntCoins = 0;
+    this.milestoneCoins = 0;
+    this.flipsCount = 0;
+    this.maxAirSeconds = 0;
+    this.nextMilestone = 100;
+
+    this.airTime = 0;
+    this.airAngleAccum = 0;
+    this.wheelieTime = 0;
+    this.wheelieTickTimer = 0;
+
+    this.crashed = false;
+    this.endDelayTimer = 0;
+    this.outOfFuelStoppedTimer = 0;
+    this.hitstopTimer = 0;
+    this.liftCooldown = 0;
+    this.liftQueued = false;
+
+    this.camX = this.x + 5;
+    this.camY = this.y + 1.2;
+    this.camZoom = 1;
+    this.shakeMag = 0;
+    this.physicsAccumulator = 0;
+    this.hudEmitTimer = 0;
+
+    this.syncWheelPositions();
+  }
+
+  private update(dt: number): void {
+    this.clockTime += dt;
+
+    if (this.state === 'PAUSED' || this.state === 'GAME_OVER') {
+      return;
+    }
+
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      this.shakeMag = Math.max(0, this.shakeMag - dt * 1.4);
+      return;
+    }
+
+    const fixedStep = 1 / 120;
+    this.physicsAccumulator += dt;
+    let steps = 0;
+    while (this.physicsAccumulator >= fixedStep && steps < 8) {
+      this.stepPhysics(fixedStep);
+      this.physicsAccumulator -= fixedStep;
+      steps++;
+    }
+
+    this.particles.update(dt, this.stage.gravity);
+    this.shakeMag = Math.max(0, this.shakeMag - dt * 2.2);
+
+    // Camera follow with speed look-ahead and dynamic airtime zoom
+    const lookAhead = this.state === 'TITLE_MENU' ? 3.5 : Math.max(2.5, Math.min(9.5, this.vx * 0.36 + 3.2));
+    const targetCamX = this.x + lookAhead;
+    const terrainUnder = this.terrain.getHeight(this.x);
+    const heightAboveGround = Math.max(0, this.y - terrainUnder);
+    const targetCamY = this.y * 0.68 + terrainUnder * 0.32 + 1.15;
+
+    const camLerp = 1 - Math.exp(-7.5 * dt);
+    this.camX += (targetCamX - this.camX) * camLerp;
+    this.camY += (targetCamY - this.camY) * camLerp;
+
+    const speedRatio = Math.min(1, Math.hypot(this.vx, this.vy) / 28);
+    const airZoomOut = Math.min(0.18, heightAboveGround * 0.025);
+    const targetZoom = Math.max(0.76, 1 - speedRatio * 0.11 - airZoomOut);
+    this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp(-3.5 * dt));
+
+    if (this.state === 'PLAYING') {
+      const rpm = Math.min(1.15, Math.abs(this.vx) / this.vehicle.maxSpeed + (this.gasHeld ? 0.22 : 0));
+      this.sound.updateEngine(rpm, this.gasHeld || this.brakeHeld, this.fuel > 0 && !this.crashed);
+
+      this.hudEmitTimer += dt;
+      if (this.hudEmitTimer >= 0.05) {
+        this.hudEmitTimer = 0;
+        this.emitHud();
+      }
+    }
+  }
+
+  private stepPhysics(dt: number): void {
+    const isDemo = this.state === 'TITLE_MENU';
+
+    // Determine effective controls (autopilot cruise in Title Menu)
+    let gas = this.gasHeld;
+    let brake = this.brakeHeld;
+    if (isDemo) {
+      const targetSpeed = 10.5;
+      const bothAir = !this.wheels[0].contact && !this.wheels[1].contact;
+      if (bothAir) {
+        gas = this.angle < -0.1;
+        brake = this.angle > 0.12;
+      } else {
+        gas = this.vx < targetSpeed;
+        brake = this.vx > targetSpeed + 4;
+      }
+      // Loop demo seamlessly if far or flipped
+      if (this.crashed || this.x > 400) {
+        this.resetWorld();
+        return;
+      }
+    }
+
+    if (this.crashed) {
+      // Let chassis tumble slightly before showing Game Over modal
+      this.vy -= this.stage.gravity * dt;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.angle += this.angVel * dt;
+      this.vx *= Math.pow(0.25, dt);
+      this.angVel *= Math.pow(0.18, dt);
+
+      const floorY = this.terrain.getHeight(this.x) + 0.4;
+      if (this.y < floorY) {
+        this.y = floorY;
+        this.vy = Math.abs(this.vy) * 0.25;
+      }
+
+      this.syncWheelPositions();
+      this.endDelayTimer += dt;
+      if (this.endDelayTimer >= 0.62 && this.state === 'PLAYING') {
+        this.finishRun(this.crashReason);
+      }
+      return;
+    }
+
+    // Fuel consumption during PLAYING
+    if (!isDemo) {
+      const efficiency = 1 - (this.upgrades.fuel - 1) * 0.065;
+      const throttleDrain = gas || brake ? 1.38 : 0.72;
+      this.fuel = Math.max(0, this.fuel - this.vehicle.fuelDrainRate * throttleDrain * efficiency * dt);
+    }
+
+    const hasFuel = isDemo || this.fuel > 0;
+
+    // Hydraulic Lift jump impulse
+    if (!isDemo) {
+      this.liftCooldown = Math.max(0, this.liftCooldown - dt);
+      if (this.liftQueued) {
+        this.liftQueued = false;
+        if (this.liftCooldown <= 0 && hasFuel) {
+          this.liftCooldown = this.liftMaxCooldown;
+          this.fuel = Math.max(0, this.fuel - 2.0);
+          const grounded = this.wheels[0].contact || this.wheels[1].contact;
+          const gScale = Math.sqrt(this.stage.gravity / 12.6);
+          const liftImpulse = (grounded ? 9.6 : 7.2) * gScale;
+          this.vy = Math.max(this.vy + liftImpulse * 0.7, liftImpulse);
+          this.vx += 1.8;
+          this.angVel *= 0.65;
+          this.shakeMag = Math.max(this.shakeMag, 0.2);
+          this.sound.playLift();
+          this.particles.emitBurst(this.x - 0.8, this.y - 0.4, 8, '#38BDF8', 2.0, 5.5, 0.06, 0.13, 0.4);
+          this.particles.emitBurst(this.x + 0.8, this.y - 0.4, 8, '#FACC15', 2.0, 5.5, 0.06, 0.13, 0.4);
+          this.particles.addCallout('LIFT!', this.x, this.y + 1.9, '#38BDF8');
+          this.emitHud();
+        }
+      }
+    }
+
+    // Upgrade-scaled stats
+    const engineMult = 1 + (this.upgrades.engine - 1) * 0.13;
+    const suspMult = 1 + (this.upgrades.suspension - 1) * 0.11;
+    const tireMult = 1 + (this.upgrades.tires - 1) * 0.12;
+
+    const kSpring = this.vehicle.springK * suspMult;
+    const cDamper = this.vehicle.damperC * (1 + (this.upgrades.suspension - 1) * 0.09);
+    const maxSpd = this.vehicle.maxSpeed * (1 + (this.upgrades.engine - 1) * 0.08);
+    const driveTorque = this.vehicle.baseTorque * engineMult;
+    const gripEff = this.vehicle.gripMultiplier * this.stage.gripFactor * tireMult;
+
+    // Gravity
+    let fxTotal = 0;
+    let fyTotal = -this.stage.gravity;
+    let torqueTotal = 0;
+
+    const cosA = Math.cos(this.angle);
+    const sinA = Math.sin(this.angle);
+    // Chassis down unit vector
+    const downX = sinA;
+    const downY = -cosA;
+
+    const offsets = [this.vehicle.rearOffset, this.vehicle.frontOffset];
+    let prevContacts = [this.wheels[0].contact, this.wheels[1].contact];
+
+    for (let i = 0; i < 2; i++) {
+      const off = offsets[i];
+      const w = this.wheels[i];
+      // Shock mount world pos
+      const mx = this.x + off * cosA;
+      const my = this.y + off * sinA;
+
+      // Full droop wheel center
+      const wxDroop = mx + downX * this.vehicle.suspensionRest;
+      const wyDroop = my + downY * this.vehicle.suspensionRest;
+
+      const surf = this.terrain.getSlopeAndNormal(wxDroop);
+      const minWheelY = surf.height + this.vehicle.wheelRadius / Math.max(0.45, surf.ny);
+
+      if (wyDroop < minWheelY) {
+        w.contact = true;
+        const pen = minWheelY - wyDroop;
+        const comp = Math.min(
+          this.vehicle.suspensionRest,
+          pen * Math.max(0.42, Math.abs(cosA))
+        );
+        w.compression = comp;
+
+        // 2D velocity of mount
+        const rvx = -this.angVel * (off * sinA);
+        const rvy = this.angVel * (off * cosA);
+        const vmx = this.vx + rvx;
+        const vmy = this.vy + rvy;
+
+        const vNorm = vmx * surf.nx + vmy * surf.ny;
+        let fSpring = Math.max(0, comp * kSpring - vNorm * cDamper);
+
+        // Bump-stop bottoming protection
+        if (comp > this.vehicle.suspensionTravel) {
+          const over = comp - this.vehicle.suspensionTravel;
+          fSpring += over * kSpring * 3.8;
+        }
+
+        // Landing thud audio + dust burst on fresh touchdown
+        if (!prevContacts[i] && vNorm < -3.2 && !isDemo) {
+          const impact = Math.min(1, Math.abs(vNorm) / 14);
+          this.sound.playLand(impact);
+          if (impact > 0.38) {
+            this.shakeMag = Math.max(this.shakeMag, impact * 0.35);
+          }
+          this.particles.emitBurst(
+            wxDroop,
+            surf.height + 0.08,
+            Math.round(4 + impact * 7),
+            this.stage.soilTop,
+            1.2,
+            4.5,
+            0.06,
+            0.14,
+            0.7
+          );
+        }
+
+        const fNx = fSpring * surf.nx;
+        const fNy = fSpring * surf.ny;
+        fxTotal += fNx;
+        fyTotal += fNy;
+
+        const rx = off * cosA;
+        const ry = off * sinA;
+        torqueTotal += rx * fNy - ry * fNx;
+
+        // Tangential traction / drive / brake
+        const vTan = this.vx * surf.tx + this.vy * surf.ty;
+        const isDriven = i === 0 || this.vehicle.awd;
+        const maxTraction = Math.max(4.5, fSpring * 0.95) * gripEff;
+
+        let fTan = 0;
+        w.skidIntensity = 0;
+
+        if (gas && hasFuel && isDriven) {
+          const speedFactor = Math.max(0, 1 - Math.max(0, vTan) / maxSpd);
+          const wantedDrive = driveTorque * (0.35 + 0.65 * speedFactor) * (this.vehicle.awd ? 0.62 : 1.0);
+          fTan = Math.min(maxTraction, wantedDrive);
+          w.skidIntensity = Math.min(1, wantedDrive / Math.max(1, maxTraction));
+
+          // Slight squat / wheelie torque on moto & powerful climbs
+          if (i === 0 && !this.vehicle.awd) {
+            torqueTotal += 3.1;
+          }
+        } else if (brake) {
+          if (vTan > 0.55) {
+            fTan = -Math.min(maxTraction * 1.15, 26);
+            w.skidIntensity = 0.85;
+          } else if (hasFuel && isDriven && vTan > -8.5) {
+            fTan = -Math.min(maxTraction * 0.85, driveTorque * 0.55);
+          }
+        }
+
+        // Rolling resistance
+        fTan -= vTan * 0.16;
+
+        fxTotal += fTan * surf.tx;
+        fyTotal += fTan * surf.ty;
+
+        // Spin wheel visually
+        const wheelSpeed = gas && hasFuel && isDriven ? Math.max(vTan, vTan + 3.5 * w.skidIntensity) : vTan;
+        w.spinAngle -= (wheelSpeed / this.vehicle.wheelRadius) * dt;
+
+        // Dirt kickup particles
+        if (!isDemo && Math.abs(vTan) > 2.2 && (w.skidIntensity > 0.3 || Math.abs(vTan) > 10) && Math.random() < 0.28) {
+          this.particles.spawn(
+            wxDroop - surf.tx * 0.25,
+            surf.height + 0.08,
+            -surf.tx * (2 + Math.random() * 3.5) + (Math.random() - 0.5),
+            1.4 + Math.random() * 2.4,
+            0.055 + Math.random() * 0.06,
+            0.28 + Math.random() * 0.2,
+            this.stage.soilTop,
+            0.85
+          );
+        }
+
+        w.worldX = wxDroop;
+        w.worldY = Math.max(minWheelY, wyDroop);
+      } else {
+        w.contact = false;
+        w.compression = Math.max(0, w.compression - 4 * dt);
+        w.skidIntensity = 0;
+        w.worldX = wxDroop;
+        w.worldY = wyDroop;
+        if (gas && hasFuel && (i === 0 || this.vehicle.awd)) {
+          w.spinAngle -= 16 * dt;
+        }
+      }
+    }
+
+    const bothAir = !this.wheels[0].contact && !this.wheels[1].contact;
+
+    // Air rotation control & angular damping
+    if (bothAir) {
+      if (gas) {
+        torqueTotal += this.vehicle.airPitchTorque;
+      } else if (brake) {
+        torqueTotal -= this.vehicle.airPitchTorque;
+      }
+      this.angVel *= Math.pow(0.55, dt);
+    } else {
+      this.angVel *= Math.pow(0.32, dt);
+    }
+
+    // Air drag
+    fxTotal -= this.vx * Math.abs(this.vx) * 0.0085;
+    fyTotal -= this.vy * Math.abs(this.vy) * 0.006;
+
+    // Integrate
+    this.vx += fxTotal * dt;
+    this.vy += fyTotal * dt;
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    this.angVel += (torqueTotal / this.vehicle.inertia) * dt;
+    this.angVel = Math.max(-11, Math.min(11, this.angVel));
+    this.angle += this.angVel * dt;
+
+    // Soft left boundary near x = -4m
+    if (this.x < -3) {
+      this.x = -3;
+      if (this.vx < 0) this.vx = 0;
+    }
+
+    // Exhaust puffs
+    this.exhaustTimer += dt;
+    if (!isDemo && hasFuel && this.exhaustTimer >= (gas ? 0.06 : 0.16)) {
+      this.exhaustTimer = 0;
+      const exX = this.x - 1.25 * cosA - 0.18 * sinA;
+      const exY = this.y - 1.25 * sinA + 0.18 * cosA;
+      this.particles.spawn(
+        exX,
+        exY,
+        -cosA * 2.2 + (Math.random() - 0.5) * 0.5,
+        -sinA * 1.2 + 0.8 + Math.random() * 0.5,
+        gas ? 0.09 : 0.06,
+        0.35,
+        this.fuel < this.maxFuel * 0.25 ? 'rgba(71, 85, 105, 0.7)' : 'rgba(226, 232, 240, 0.55)',
+        -0.12
+      );
+    }
+
+    // Track distance & milestones
+    const dist = Math.max(0, Math.floor(this.x - 4));
+    if (dist > this.maxDistance) {
+      this.maxDistance = dist;
+    }
+
+    if (!isDemo) {
+      if (this.maxDistance >= this.nextMilestone) {
+        const bonus = Math.round(25 + (this.nextMilestone / 100) * 15);
+        this.milestoneCoins += bonus;
+        this.particles.addCallout(
+          `${this.nextMilestone}m REACHED!`,
+          this.x,
+          this.y + 2.4,
+          '#38BDF8',
+          `+${bonus} COINS`
+        );
+        this.sound.playStunt();
+        this.nextMilestone += 100;
+      }
+
+      // Stunt tracking: Flips & Big Air
+      if (bothAir) {
+        this.airTime += dt;
+        this.airAngleAccum += this.angVel * dt;
+      } else {
+        if (this.airTime > 0.35 && Math.cos(this.angle) > 0.12) {
+          const completedFlips = Math.floor((Math.abs(this.airAngleAccum) + 0.9) / (Math.PI * 2));
+          if (completedFlips > 0) {
+            const isBackflip = this.airAngleAccum > 0;
+            const flipBonus = completedFlips * 50;
+            this.stuntCoins += flipBonus;
+            this.flipsCount += completedFlips;
+            this.sound.playStunt();
+            const label =
+              completedFlips > 1
+                ? `${completedFlips}X ${isBackflip ? 'BACKFLIP' : 'FRONTFLIP'}!`
+                : isBackflip
+                ? 'BACKFLIP!'
+                : 'FRONTFLIP!';
+            this.particles.addCallout(label, this.x, this.y + 2.6, '#FACC15', `+${flipBonus} COINS`);
+            this.particles.emitBurst(this.x, this.y, 12, '#FACC15', 2, 6, 0.06, 0.12, 0.4);
+          } else if (this.airTime >= 1.15) {
+            const airBonus = Math.round(this.airTime * 20);
+            this.stuntCoins += airBonus;
+            this.sound.playStunt();
+            this.particles.addCallout(
+              `BIG AIR ${this.airTime.toFixed(1)}s`,
+              this.x,
+              this.y + 2.3,
+              '#4ADE80',
+              `+${airBonus} COINS`
+            );
+          }
+          if (this.airTime > this.maxAirSeconds) {
+            this.maxAirSeconds = this.airTime;
+          }
+        }
+        this.airTime = 0;
+        this.airAngleAccum = 0;
+      }
+
+      // Wheelie detection (rear grounded, front airborne, moving forward)
+      if (this.wheels[0].contact && !this.wheels[1].contact && this.vx > 2.4 && Math.sin(this.angle) > 0.18) {
+        this.wheelieTime += dt;
+        this.wheelieTickTimer += dt;
+        if (this.wheelieTime >= 0.65 && this.wheelieTickTimer >= 0.5) {
+          this.wheelieTickTimer = 0;
+          this.stuntCoins += 10;
+          this.particles.addCallout('WHEELIE!', this.x - 0.5, this.y + 2.1, '#FB923C', '+10');
+        }
+      } else {
+        this.wheelieTime = 0;
+        this.wheelieTickTimer = 0;
+      }
+
+      // Pickup collisions
+      this.checkPickups();
+
+      // Driver head / roof crash detection
+      this.checkCrash(cosA, sinA);
+
+      // Out of fuel coasting end check
+      if (this.fuel <= 0 && !this.crashed) {
+        if (Math.hypot(this.vx, this.vy) < 0.75) {
+          this.outOfFuelStoppedTimer += dt;
+          if (this.outOfFuelStoppedTimer >= 1.25) {
+            this.finishRun('OUT_OF_FUEL');
+          }
+        } else {
+          this.outOfFuelStoppedTimer = 0;
+        }
+      }
+    } else {
+      // Demo check crash
+      this.checkCrash(cosA, sinA);
+    }
+
+    this.syncWheelPositions();
+  }
+
+  private syncWheelPositions(): void {
+    const cosA = Math.cos(this.angle);
+    const sinA = Math.sin(this.angle);
+    const downX = sinA;
+    const downY = -cosA;
+    const offsets = [this.vehicle.rearOffset, this.vehicle.frontOffset];
+    for (let i = 0; i < 2; i++) {
+      const mx = this.x + offsets[i] * cosA;
+      const my = this.y + offsets[i] * sinA;
+      const stroke = this.vehicle.suspensionRest - this.wheels[i].compression;
+      this.wheels[i].worldX = mx + downX * stroke;
+      this.wheels[i].worldY = my + downY * stroke;
+    }
+  }
+
+  private checkPickups(): void {
+    const nearby = this.terrain.getPickupsInRange(this.x - 3, this.x + 3);
+    for (const item of nearby) {
+      if (item.collected) continue;
+      const dx = item.x - this.x;
+      const dy = item.y - this.y;
+      const hitRadius = item.kind === 'fuel' ? 1.85 : 1.7;
+      if (dx * dx + dy * dy <= hitRadius * hitRadius) {
+        item.collected = true;
+        if (item.kind === 'coin') {
+          this.pickupCoins += item.value;
+          this.sound.playCoin();
+          this.particles.emitBurst(item.x, item.y, 7, '#FACC15', 1.5, 4.5, 0.05, 0.1, 0.5);
+          this.particles.addCallout(`+${item.value}`, item.x, item.y + 0.5, '#FDE047');
+        } else {
+          this.fuel = this.maxFuel;
+          this.outOfFuelStoppedTimer = 0;
+          this.sound.playFuel();
+          this.particles.emitBurst(item.x, item.y, 12, '#EF4444', 1.8, 5.2, 0.06, 0.13, 0.45);
+          this.particles.addCallout('FUEL FULL!', item.x, item.y + 0.8, '#F87171');
+        }
+        this.emitHud();
+      }
+    }
+  }
+
+  private checkCrash(cosA: number, sinA: number): void {
+    const headX = this.x + this.vehicle.headOffsetX * cosA - this.vehicle.headOffsetY * sinA;
+    const headY = this.y + this.vehicle.headOffsetX * sinA + this.vehicle.headOffsetY * cosA;
+    const groundAtHead = this.terrain.getHeight(headX);
+
+    // Trigger neck flip only when significantly tilted/inverted and helmet hits terrain
+    if (cosA < 0.22 && headY - 0.24 <= groundAtHead) {
+      this.triggerCrash('NECK_FLIP', headX, groundAtHead);
+      return;
+    }
+
+    // Also check front/rear rollbar points when inverted
+    if (cosA < -0.15) {
+      const roofX = this.x + 0.55 * cosA - this.vehicle.roofHeight * sinA;
+      const roofY = this.y + 0.55 * sinA + this.vehicle.roofHeight * cosA;
+      if (roofY - 0.15 <= this.terrain.getHeight(roofX)) {
+        this.triggerCrash('NECK_FLIP', roofX, roofY);
+      }
+    }
+  }
+
+  private triggerCrash(reason: CrashReason, impactX: number, impactY: number): void {
+    if (this.crashed) return;
+    this.crashed = true;
+    this.crashReason = reason;
+    this.endDelayTimer = 0;
+
+    if (this.state === 'PLAYING') {
+      this.hitstopTimer = 0.065;
+      this.shakeMag = 0.72;
+      this.sound.stopEngine();
+      this.sound.playCrash();
+      this.particles.emitBurst(impactX, impactY + 0.1, 18, '#F97316', 2, 8, 0.05, 0.12, 0.7);
+      this.particles.emitBurst(impactX, impactY + 0.1, 14, this.stage.soilTop, 1.5, 6.5, 0.07, 0.15, 0.8);
+      this.particles.addCallout('DRIVER DOWN!', impactX, impactY + 1.4, '#F87171');
+      this.emitHud();
+    }
+  }
+
+  private finishRun(reason: CrashReason): void {
+    this.state = 'GAME_OVER';
+    this.sound.stopEngine();
+    const totalEarned = this.pickupCoins + this.stuntCoins + this.milestoneCoins;
+    const isNewRecord = this.maxDistance > this.bestDistance;
+    if (isNewRecord) {
+      this.bestDistance = this.maxDistance;
+    }
+    this.totalBankCoins += totalEarned;
+    this.emitHud();
+
+    this.callbacks.onGameOver({
+      stageId: this.stageId,
+      vehicleId: this.vehicleId,
+      distance: this.maxDistance,
+      bestDistance: this.bestDistance,
+      isNewRecord,
+      pickupCoins: this.pickupCoins,
+      stuntCoins: this.stuntCoins,
+      milestoneCoins: this.milestoneCoins,
+      totalEarned,
+      flips: this.flipsCount,
+      maxAirSeconds: Number(this.maxAirSeconds.toFixed(1)),
+      reason,
+    });
+  }
+
+  private emitHud(): void {
+    const runCoins = this.pickupCoins + this.stuntCoins + this.milestoneCoins;
+    const speedKmh = Math.round(Math.hypot(this.vx, this.vy) * 3.6);
+    const fuelRatio = this.maxFuel > 0 ? Math.max(0, Math.min(1, this.fuel / this.maxFuel)) : 0;
+    const rpmRatio = Math.min(1, Math.abs(this.vx) / this.vehicle.maxSpeed + (this.gasHeld ? 0.25 : 0));
+
+    this.callbacks.onHudUpdate({
+      distance: this.maxDistance,
+      bestDistance: this.bestDistance,
+      speedKmh,
+      fuelRatio,
+      runCoins,
+      totalCoins: this.totalBankCoins + runCoins,
+      stuntBonus: this.stuntCoins,
+      flipsCount: this.flipsCount,
+      rpmRatio,
+      airtimeActive: this.airTime > 0.35,
+      wheelieActive: this.wheelieTime > 0.55,
+      lowFuel: fuelRatio < 0.25,
+      gasHeld: this.gasHeld,
+      brakeHeld: this.brakeHeld,
+      liftCharge: Math.max(0, Math.min(1, 1 - this.liftCooldown / this.liftMaxCooldown)),
+      liftReady: this.liftCooldown <= 0 && this.fuel > 0,
+      liftHeld: this.liftHeld,
+    });
+  }
+
+  // ==================== RENDERING ====================
+
+  private render(): void {
+    const ctx = this.ctx;
+    const width = this.canvas.clientWidth || window.innerWidth;
+    const height = this.canvas.clientHeight || window.innerHeight;
+
+    // Responsive world scale: 28 px/m at 1150px width
+    const basePPM = Math.max(19, Math.min(34, (width / 1150) * 28));
+    const scale = basePPM * this.camZoom;
+
+    const shakeX = this.shakeMag > 0.01 ? (Math.random() - 0.5) * this.shakeMag * 22 : 0;
+    const shakeY = this.shakeMag > 0.01 ? (Math.random() - 0.5) * this.shakeMag * 22 : 0;
+
+    // Place camera center slightly lower on Title Screen so sky has calm negative space for title lockup
+    const camScreenX = width * (this.state === 'TITLE_MENU' ? 0.44 : 0.34) + shakeX;
+    const camScreenY = height * (this.state === 'TITLE_MENU' ? 0.66 : 0.58) + shakeY;
+
+    const worldToScreenX = (wx: number) => camScreenX + (wx - this.camX) * scale;
+    const worldToScreenY = (wy: number) => camScreenY - (wy - this.camY) * scale;
+
+    // 1. Sky Gradient
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+    skyGrad.addColorStop(0, this.stage.skyTop);
+    skyGrad.addColorStop(0.58, this.stage.skyMid);
+    skyGrad.addColorStop(1, this.stage.skyBottom);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // 2. Stars (Moon stage) or Sun & Clouds
+    if (this.stage.hasStars) {
+      for (const st of this.stars) {
+        const sx = st.x * width;
+        const sy = st.y * height;
+        const alpha = 0.45 + 0.5 * Math.sin(this.clockTime * 1.8 + st.twinkle);
+        ctx.fillStyle = `rgba(241, 245, 249, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Earth crescent in lunar sky
+      const earthX = width * 0.82;
+      const earthY = height * 0.2;
+      ctx.fillStyle = '#3B82F6';
+      ctx.beginPath();
+      ctx.arc(earthX, earthY, Math.min(width, height) * 0.055, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#22C55E';
+      ctx.beginPath();
+      ctx.arc(earthX - 8, earthY - 4, Math.min(width, height) * 0.022, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const sunX = width * 0.78;
+      const sunY = height * 0.22;
+      const sunR = Math.min(width, height) * 0.065;
+      ctx.fillStyle = this.stage.sunGlow;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, sunR * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = this.stage.sunColor;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+      ctx.fill();
+
+      this.drawClouds(ctx, width, height);
+    }
+
+    // 3. Parallax Mountain Ridges
+    this.drawParallaxRidge(ctx, width, height, this.stage.ridgeFar, 0.06, 0.56, 54, 0.0038);
+    this.drawParallaxRidge(ctx, width, height, this.stage.ridgeMid, 0.14, 0.65, 42, 0.0055);
+    this.drawParallaxRidge(ctx, width, height, this.stage.ridgeNear, 0.28, 0.74, 34, 0.0082);
+
+    // Visible world X bounds
+    const minWorldX = this.camX - (camScreenX / scale) - 4;
+    const maxWorldX = this.camX + ((width - camScreenX) / scale) + 4;
+
+    // 4. Scenery Props behind terrain top lip
+    const props = this.terrain.getPropsInRange(minWorldX, maxWorldX);
+    for (const prop of props) {
+      this.drawProp(ctx, prop, worldToScreenX, worldToScreenY, scale);
+    }
+
+    // 5. Best Distance Flag & 100m Milestone Signs
+    this.drawDistanceMarkers(ctx, minWorldX, maxWorldX, worldToScreenX, worldToScreenY, scale);
+
+    // 6. Terrain Polygon & Strata
+    this.drawTerrain(ctx, minWorldX, maxWorldX, height, worldToScreenX, worldToScreenY, scale);
+
+    // 7. Pickups (Coins & Fuel Canisters)
+    const pickups = this.terrain.getPickupsInRange(minWorldX, maxWorldX);
+    for (const item of pickups) {
+      this.drawPickup(ctx, item, worldToScreenX, worldToScreenY, scale);
+    }
+
+    // 8. Vehicle + Suspension + Driver + Wheels
+    this.drawVehicle(ctx, worldToScreenX, worldToScreenY, scale);
+
+    // 9. Particles & Floating Stunt Callouts
+    this.particles.draw(ctx, worldToScreenX, worldToScreenY, scale);
+  }
+
+  private drawClouds(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+    const drift = this.camX * 3.5 + this.clockTime * 8;
+    for (let i = 0; i < 6; i++) {
+      const span = width + 320;
+      const cx = (((i * 290 - drift) % span) + span) % span - 160;
+      const cy = height * (0.12 + (i % 3) * 0.08);
+      const r = 24 + (i % 3) * 10;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.9, cy - r * 0.25, r * 0.85, 0, Math.PI * 2);
+      ctx.arc(cx + r * 1.85, cy + r * 0.05, r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  private drawParallaxRidge(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    color: string,
+    parallax: number,
+    baseYRatio: number,
+    amp: number,
+    freq: number
+  ): void {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    const offset = this.camX * parallax * 26;
+    const step = 28;
+    for (let sx = 0; sx <= width + step; sx += step) {
+      const wx = sx + offset;
+      const h =
+        Math.sin(wx * freq) * amp +
+        Math.sin(wx * freq * 2.3 + 1.4) * (amp * 0.42) +
+        Math.cos(wx * freq * 0.5) * (amp * 0.5);
+      ctx.lineTo(sx, height * baseYRatio - h);
+    }
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  private drawProp(
+    ctx: CanvasRenderingContext2D,
+    prop: TerrainProp,
+    wx2sx: (x: number) => number,
+    wy2sy: (y: number) => number,
+    scale: number
+  ): void {
+    const sx = wx2sx(prop.x);
+    const sy = wy2sy(prop.y);
+    const s = scale * prop.scale;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    if (prop.kind === 'tree') {
+      // Pine tree
+      ctx.fillStyle = '#5C3A21';
+      ctx.fillRect(-s * 0.14, -s * 0.7, s * 0.28, s * 0.8);
+      ctx.fillStyle = this.stage.accentPropColor;
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 2.5);
+      ctx.lineTo(-s * 0.85, -s * 0.65);
+      ctx.lineTo(s * 0.85, -s * 0.65);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#3B7A3E';
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 3.1);
+      ctx.lineTo(-s * 0.65, -s * 1.45);
+      ctx.lineTo(s * 0.65, -s * 1.45);
+      ctx.closePath();
+      ctx.fill();
+    } else if (prop.kind === 'cactus') {
+      ctx.fillStyle = this.stage.accentPropColor;
+      ctx.strokeStyle = '#1F3A26';
+      ctx.lineWidth = Math.max(1.2, s * 0.06);
+      // Trunk
+      ctx.beginPath();
+      ctx.roundRect(-s * 0.16, -s * 1.9, s * 0.32, s * 2.0, s * 0.16);
+      ctx.fill();
+      // Left arm
+      ctx.beginPath();
+      ctx.roundRect(-s * 0.58, -s * 1.35, s * 0.45, s * 0.22, s * 0.1);
+      ctx.roundRect(-s * 0.58, -s * 1.75, s * 0.22, s * 0.55, s * 0.1);
+      ctx.fill();
+      // Right arm
+      ctx.beginPath();
+      ctx.roundRect(s * 0.12, -s * 1.15, s * 0.45, s * 0.22, s * 0.1);
+      ctx.roundRect(s * 0.35, -s * 1.55, s * 0.22, s * 0.55, s * 0.1);
+      ctx.fill();
+    } else if (prop.kind === 'bush') {
+      ctx.fillStyle = this.stage.surfaceColor;
+      ctx.beginPath();
+      ctx.arc(-s * 0.35, -s * 0.2, s * 0.38, 0, Math.PI * 2);
+      ctx.arc(s * 0.3, -s * 0.18, s * 0.34, 0, Math.PI * 2);
+      ctx.arc(0, -s * 0.38, s * 0.44, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (prop.kind === 'crater') {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, s * 0.08, s * 0.9, s * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Rock
+      ctx.fillStyle = this.stage.id === 'canyon' ? '#9C4B32' : '#64748B';
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.55, s * 0.1);
+      ctx.lineTo(-s * 0.35, -s * 0.45);
+      ctx.lineTo(s * 0.15, -s * 0.52);
+      ctx.lineTo(s * 0.55, s * 0.1);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawDistanceMarkers(
+    ctx: CanvasRenderingContext2D,
+    minWorldX: number,
+    maxWorldX: number,
+    wx2sx: (x: number) => number,
+    wy2sy: (y: number) => number,
+    scale: number
+  ): void {
+    // 100m Milestone posts
+    const firstMark = Math.max(100, Math.floor((minWorldX - 4) / 100) * 100);
+    for (let m = firstMark; m <= maxWorldX + 10; m += 100) {
+      const wx = m + 4;
+      const wy = this.terrain.getHeight(wx);
+      const sx = wx2sx(wx);
+      const sy = wy2sy(wy);
+
+      ctx.save();
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + 4);
+      ctx.lineTo(sx, sy - scale * 2.1);
+      ctx.stroke();
+
+      // Pennant
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - scale * 2.1);
+      ctx.lineTo(sx + scale * 1.55, sy - scale * 1.75);
+      ctx.lineTo(sx, sy - scale * 1.4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `800 ${Math.max(10, Math.round(scale * 0.36))}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${m}m`, sx + 5, sy - scale * 1.74);
+      ctx.restore();
+    }
+
+    // Best distance record flag
+    if (this.bestDistance >= 15) {
+      const bx = this.bestDistance + 4;
+      if (bx >= minWorldX - 4 && bx <= maxWorldX + 4) {
+        const by = this.terrain.getHeight(bx);
+        const sx = wx2sx(bx);
+        const sy = wy2sy(by);
+        ctx.save();
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + 4);
+        ctx.lineTo(sx, sy - scale * 2.5);
+        ctx.stroke();
+
+        ctx.fillStyle = '#0EA5E9';
+        ctx.beginPath();
+        ctx.roundRect(sx, sy - scale * 2.5, scale * 1.85, scale * 0.65, 4);
+        ctx.fill();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 ${Math.max(10, Math.round(scale * 0.32))}px "Plus Jakarta Sans", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`BEST ${this.bestDistance}m`, sx + scale * 0.92, sy - scale * 2.17);
+        ctx.restore();
+      }
+    }
+  }
+
+  private drawTerrain(
+    ctx: CanvasRenderingContext2D,
+    minWorldX: number,
+    maxWorldX: number,
+    canvasHeight: number,
+    wx2sx: (x: number) => number,
+    wy2sy: (y: number) => number,
+    scale: number
+  ): void {
+    const step = 0.45;
+    const startX = Math.floor(minWorldX / step) * step;
+    const points: Array<{ sx: number; sy: number; wx: number }> = [];
+
+    for (let wx = startX; wx <= maxWorldX + step; wx += step) {
+      const wy = this.terrain.getHeight(wx);
+      points.push({ sx: wx2sx(wx), sy: wy2sy(wy), wx });
+    }
+    if (points.length < 2) return;
+
+    // Deep soil body
+    const soilGrad = ctx.createLinearGradient(0, points[0].sy - 40, 0, canvasHeight);
+    soilGrad.addColorStop(0, this.stage.soilTop);
+    soilGrad.addColorStop(0.45, this.stage.soilDeep);
+    soilGrad.addColorStop(1, '#111827');
+
+    ctx.fillStyle = soilGrad;
+    ctx.beginPath();
+    ctx.moveTo(points[0].sx, points[0].sy);
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(points[i].sx, points[i].sy);
+    }
+    ctx.lineTo(points[points.length - 1].sx, canvasHeight + 40);
+    ctx.lineTo(points[0].sx, canvasHeight + 40);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle geological strata band
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+    ctx.beginPath();
+    const bandOffset = scale * 0.95;
+    ctx.moveTo(points[0].sx, points[0].sy + bandOffset);
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(points[i].sx, points[i].sy + bandOffset + Math.sin(points[i].wx * 0.4) * scale * 0.14);
+    }
+    ctx.lineTo(points[points.length - 1].sx, canvasHeight + 40);
+    ctx.lineTo(points[0].sx, canvasHeight + 40);
+    ctx.closePath();
+    ctx.fill();
+
+    // Surface crust ribbon (grass / sandstone / lunar dust)
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = this.stage.surfaceColor;
+    ctx.lineWidth = Math.max(8, scale * 0.42);
+    ctx.beginPath();
+    ctx.moveTo(points[0].sx, points[0].sy + scale * 0.12);
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(points[i].sx, points[i].sy + scale * 0.12);
+    }
+    ctx.stroke();
+
+    // Crisp top highlight rim
+    ctx.strokeStyle = this.stage.surfaceHighlight;
+    ctx.lineWidth = Math.max(2.5, scale * 0.11);
+    ctx.beginPath();
+    ctx.moveTo(points[0].sx, points[0].sy);
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(points[i].sx, points[i].sy);
+    }
+    ctx.stroke();
+  }
+
+  private drawPickup(
+    ctx: CanvasRenderingContext2D,
+    item: PickupItem,
+    wx2sx: (x: number) => number,
+    wy2sy: (y: number) => number,
+    scale: number
+  ): void {
+    const bob = Math.sin(this.clockTime * 3.8 + item.bobPhase) * 0.12;
+    const sx = wx2sx(item.x);
+    const sy = wy2sy(item.y + bob);
+
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    if (item.kind === 'coin') {
+      const r = scale * 0.42;
+      // Outer rim
+      ctx.fillStyle = '#F59E0B';
+      ctx.strokeStyle = '#78350F';
+      ctx.lineWidth = Math.max(1.8, scale * 0.06);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner coin shine
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.74, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#92400E';
+      ctx.font = `800 ${Math.max(9, Math.round(r * 0.88))}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(item.value), 0, 0.5);
+    } else {
+      // Red Jerrycan Fuel Pickup
+      const w = scale * 0.82;
+      const h = scale * 0.96;
+
+      // Subtle glow ring
+      const pulse = 0.25 + 0.12 * Math.sin(this.clockTime * 5);
+      ctx.fillStyle = `rgba(239, 68, 68, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, scale * 0.78, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Canister body
+      ctx.fillStyle = '#DC2626';
+      ctx.strokeStyle = '#450A0A';
+      ctx.lineWidth = Math.max(2, scale * 0.065);
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, -h / 2, w, h, scale * 0.12);
+      ctx.fill();
+      ctx.stroke();
+
+      // Handle cutout & spout
+      ctx.fillStyle = '#F8FAFC';
+      ctx.beginPath();
+      ctx.roundRect(-w * 0.28, -h * 0.36, w * 0.34, h * 0.14, 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FACC15';
+      ctx.beginPath();
+      ctx.roundRect(w * 0.14, -h * 0.62, w * 0.22, h * 0.16, 2);
+      ctx.fill();
+
+      // Embossed X cross + FUEL label
+      ctx.strokeStyle = '#FCA5A5';
+      ctx.lineWidth = Math.max(1.5, scale * 0.055);
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.24, -h * 0.04);
+      ctx.lineTo(w * 0.24, h * 0.3);
+      ctx.moveTo(w * 0.24, -h * 0.04);
+      ctx.lineTo(-w * 0.24, h * 0.3);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawVehicle(
+    ctx: CanvasRenderingContext2D,
+    wx2sx: (x: number) => number,
+    wy2sy: (y: number) => number,
+    scale: number
+  ): void {
+    const cosA = Math.cos(this.angle);
+    const sinA = Math.sin(this.angle);
+    const offsets = [this.vehicle.rearOffset, this.vehicle.frontOffset];
+
+    // 1. Draw coil-over suspension struts connecting chassis mount to wheel hubs
+    for (let i = 0; i < 2; i++) {
+      const mx = this.x + offsets[i] * cosA;
+      const my = this.y + offsets[i] * sinA;
+      const msx = wx2sx(mx);
+      const msy = wy2sy(my);
+      const wsx = wx2sx(this.wheels[i].worldX);
+      const wsy = wy2sy(this.wheels[i].worldY);
+
+      ctx.save();
+      // Shock damper shaft
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = Math.max(3, scale * 0.14);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(msx, msy);
+      ctx.lineTo(wsx, wsy);
+      ctx.stroke();
+
+      // Coil spring zig-zag
+      const dx = wsx - msx;
+      const dy = wsy - msy;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const coils = 5;
+      ctx.strokeStyle = this.vehicle.accentColor;
+      ctx.lineWidth = Math.max(1.8, scale * 0.075);
+      ctx.beginPath();
+      for (let c = 0; c <= coils; c++) {
+        const t = 0.18 + (c / coils) * 0.64;
+        const side = c % 2 === 0 ? -1 : 1;
+        const amp = c === 0 || c === coils ? 0 : scale * 0.12;
+        const px = msx + dx * t + nx * side * amp;
+        const py = msy + dy * t + ny * side * amp;
+        if (c === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 2. Draw Chassis & Driver in vehicle local frame
+    const cx = wx2sx(this.x);
+    const cy = wy2sy(this.y);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-this.angle);
+    ctx.scale(scale, scale);
+
+    if (this.vehicleId === 'jeep') {
+      this.drawJeepBody(ctx);
+    } else if (this.vehicleId === 'moto') {
+      this.drawMotoBody(ctx);
+    } else {
+      this.drawBuggyBody(ctx);
+    }
+
+    ctx.restore();
+
+    // 3. Draw Wheels (after chassis or slightly overlapping fenders cleanly)
+    for (let i = 0; i < 2; i++) {
+      this.drawWheel(
+        ctx,
+        wx2sx(this.wheels[i].worldX),
+        wy2sy(this.wheels[i].worldY),
+        this.vehicle.wheelRadius * scale,
+        this.wheels[i].spinAngle
+      );
+    }
+  }
+
+  private drawDriver(ctx: CanvasRenderingContext2D, hx: number, hy: number, helmetColor: string): void {
+    // Note: Inside chassis canvas transform, +y is DOWN! So local +ly maps to -hy.
+    const y = -hy;
+    const lean = Math.max(-0.18, Math.min(0.18, -this.vx * 0.008));
+
+    // Torso
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.roundRect(hx - 0.16, y + 0.16, 0.34, 0.42, 0.08);
+    ctx.fill();
+
+    // Flowing scarf
+    const wave = Math.sin(this.clockTime * 14 + this.x * 2) * 0.06;
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 0.09;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hx - 0.06, y + 0.18);
+    ctx.quadraticCurveTo(hx - 0.32, y + 0.16 + wave, hx - 0.52, y + 0.24 - wave);
+    ctx.stroke();
+
+    // Helmet
+    ctx.save();
+    ctx.translate(hx + lean, y);
+    ctx.fillStyle = helmetColor;
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 0.055;
+    ctx.beginPath();
+    ctx.arc(0, 0, 0.23, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Visor
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.roundRect(0.02, -0.1, 0.21, 0.13, 0.04);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawJeepBody(ctx: CanvasRenderingContext2D): void {
+    // Driver sitting inside open cab
+    this.drawDriver(ctx, this.vehicle.headOffsetX, this.vehicle.headOffsetY, '#F8FAFC');
+
+    // Roll cage
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 0.085;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-1.05, -0.32);
+    ctx.lineTo(-0.88, -1.16);
+    ctx.lineTo(0.28, -1.16);
+    ctx.lineTo(0.55, -0.45);
+    ctx.stroke();
+
+    // Windshield frame
+    ctx.strokeStyle = '#94A3B8';
+    ctx.lineWidth = 0.06;
+    ctx.beginPath();
+    ctx.moveTo(0.32, -0.45);
+    ctx.lineTo(0.42, -0.95);
+    ctx.stroke();
+
+    // Main Jeep body
+    ctx.fillStyle = this.vehicle.primaryColor;
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 0.065;
+    ctx.beginPath();
+    ctx.moveTo(-1.44, -0.1);
+    ctx.lineTo(-1.38, -0.52);
+    ctx.lineTo(0.32, -0.52);
+    ctx.lineTo(0.45, -0.56);
+    ctx.lineTo(1.38, -0.46);
+    ctx.lineTo(1.48, -0.1);
+    ctx.lineTo(1.36, 0.12);
+    ctx.lineTo(-1.38, 0.12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Racing stripe
+    ctx.fillStyle = this.vehicle.secondaryColor;
+    ctx.fillRect(-1.25, -0.3, 2.52, 0.12);
+
+    // Headlight
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(1.42, -0.28, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Spare tire on back
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.roundRect(-1.62, -0.62, 0.24, 0.62, 0.07);
+    ctx.fill();
+  }
+
+  private drawMotoBody(ctx: CanvasRenderingContext2D): void {
+    this.drawDriver(ctx, this.vehicle.headOffsetX, this.vehicle.headOffsetY, '#FACC15');
+
+    // Frame & swingarm
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.lineWidth = 0.09;
+    ctx.beginPath();
+    ctx.moveTo(-0.92, 0.02);
+    ctx.lineTo(-0.18, -0.42);
+    ctx.lineTo(0.48, -0.52);
+    ctx.lineTo(0.88, -0.05);
+    ctx.stroke();
+
+    // Exhaust pipe
+    ctx.strokeStyle = '#64748B';
+    ctx.lineWidth = 0.11;
+    ctx.beginPath();
+    ctx.moveTo(-0.1, -0.18);
+    ctx.lineTo(-1.08, -0.34);
+    ctx.stroke();
+
+    // Tank & fairings
+    ctx.fillStyle = this.vehicle.primaryColor;
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 0.06;
+    ctx.beginPath();
+    ctx.moveTo(-0.92, -0.44);
+    ctx.lineTo(-0.22, -0.56);
+    ctx.lineTo(0.28, -0.78);
+    ctx.lineTo(0.75, -0.62);
+    ctx.lineTo(0.45, -0.22);
+    ctx.lineTo(-0.55, -0.24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Handlebars
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 0.07;
+    ctx.beginPath();
+    ctx.moveTo(0.48, -0.56);
+    ctx.lineTo(0.38, -0.92);
+    ctx.stroke();
+  }
+
+  private drawBuggyBody(ctx: CanvasRenderingContext2D): void {
+    this.drawDriver(ctx, this.vehicle.headOffsetX, this.vehicle.headOffsetY, '#38BDF8');
+
+    // Tubular dune buggy roll cage
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 0.085;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-1.35, -0.18);
+    ctx.lineTo(-0.92, -1.12);
+    ctx.lineTo(0.18, -1.2);
+    ctx.lineTo(1.22, -0.38);
+    ctx.stroke();
+
+    // Rear spoiler wing
+    ctx.fillStyle = this.vehicle.accentColor;
+    ctx.beginPath();
+    ctx.moveTo(-1.55, -0.88);
+    ctx.lineTo(-1.05, -0.82);
+    ctx.lineTo(-1.12, -0.68);
+    ctx.lineTo(-1.58, -0.74);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sleek wedge body
+    ctx.fillStyle = this.vehicle.primaryColor;
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 0.065;
+    ctx.beginPath();
+    ctx.moveTo(-1.48, -0.05);
+    ctx.lineTo(-1.32, -0.52);
+    ctx.lineTo(0.25, -0.48);
+    ctx.lineTo(1.56, -0.22);
+    ctx.lineTo(1.48, 0.08);
+    ctx.lineTo(-1.42, 0.12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Accent hood stripe
+    ctx.fillStyle = this.vehicle.accentColor;
+    ctx.beginPath();
+    ctx.moveTo(0.3, -0.36);
+    ctx.lineTo(1.38, -0.2);
+    ctx.lineTo(1.34, -0.08);
+    ctx.lineTo(0.3, -0.2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  private drawWheel(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    radiusPx: number,
+    spinAngle: number
+  ): void {
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(spinAngle);
+
+    // Knobby tire lugs
+    const lugs = 10;
+    ctx.fillStyle = '#0F172A';
+    for (let i = 0; i < lugs; i++) {
+      const a = (i / lugs) * Math.PI * 2;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.fillRect(-radiusPx * 0.16, -radiusPx * 1.07, radiusPx * 0.32, radiusPx * 0.16);
+      ctx.restore();
+    }
+
+    // Tire carcass
+    ctx.fillStyle = '#1E293B';
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = Math.max(1.5, radiusPx * 0.08);
+    ctx.beginPath();
+    ctx.arc(0, 0, radiusPx * 0.96, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Alloy rim
+    ctx.fillStyle = '#E2E8F0';
+    ctx.beginPath();
+    ctx.arc(0, 0, radiusPx * 0.56, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Spokes
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = Math.max(1.5, radiusPx * 0.12);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * radiusPx * 0.5, Math.sin(a) * radiusPx * 0.5);
+      ctx.stroke();
+    }
+
+    // Center hub bolt
+    ctx.fillStyle = this.vehicle.primaryColor;
+    ctx.beginPath();
+    ctx.arc(0, 0, radiusPx * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}

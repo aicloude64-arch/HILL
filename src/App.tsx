@@ -1,0 +1,457 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Volume2, VolumeX, Wrench } from 'lucide-react';
+import { EndModal } from './components/EndModal';
+import { GarageModal } from './components/GarageModal';
+import { HudOverlay } from './components/HudOverlay';
+import { TitleLockup } from './components/TitleLockup';
+import { SoundEngine } from './game/audio';
+import { getUpgradeCost, MAX_UPGRADE_LEVEL, STAGES, VEHICLES } from './game/catalog';
+import { HillClimbEngine } from './game/engine';
+import { loadSave, writeSave } from './game/storage';
+import { GameState, HudSnapshot, RunSummary, SaveData, StageId, UpgradeKey, VehicleId } from './game/types';
+
+const INITIAL_HUD: HudSnapshot = {
+  distance: 0,
+  bestDistance: 0,
+  speedKmh: 0,
+  fuelRatio: 1,
+  runCoins: 0,
+  totalCoins: 0,
+  stuntBonus: 0,
+  flipsCount: 0,
+  rpmRatio: 0,
+  airtimeActive: false,
+  wheelieActive: false,
+  lowFuel: false,
+  gasHeld: false,
+  brakeHeld: false,
+  liftCharge: 1,
+  liftReady: true,
+  liftHeld: false,
+};
+
+export default function App() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<HillClimbEngine | null>(null);
+  const soundRef = useRef<SoundEngine | null>(null);
+
+  const [save, setSave] = useState<SaveData>(() => loadSave());
+  const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
+  const [garageOpen, setGarageOpen] = useState(false);
+  const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
+
+  // Refs for input tracking outside React render cycle
+  const keyGasRef = useRef(false);
+  const keyBrakeRef = useRef(false);
+  const pointerGasRef = useRef(false);
+  const pointerBrakeRef = useRef(false);
+  const gameStateRef = useRef<GameState>('TITLE_MENU');
+  const garageOpenRef = useRef(false);
+
+  useEffect(() => {
+    gameStateRef.current = gameState;
+  }, [gameState]);
+
+  useEffect(() => {
+    garageOpenRef.current = garageOpen;
+  }, [garageOpen]);
+
+  const syncEngineInputs = useCallback(() => {
+    engineRef.current?.setInputs(
+      keyGasRef.current || pointerGasRef.current,
+      keyBrakeRef.current || pointerBrakeRef.current
+    );
+  }, []);
+
+  const clearHeldInputs = useCallback(() => {
+    keyGasRef.current = false;
+    keyBrakeRef.current = false;
+    pointerGasRef.current = false;
+    pointerBrakeRef.current = false;
+    engineRef.current?.setInputs(false, false);
+    engineRef.current?.setLiftHeld(false);
+  }, []);
+
+  // Persist save changes
+  useEffect(() => {
+    writeSave(save);
+    engineRef.current?.configure({
+      stageId: save.selectedStage,
+      vehicleId: save.selectedVehicle,
+      upgrades: save.upgrades[save.selectedVehicle],
+      bestDistance: save.bestDistances[save.selectedStage] ?? 0,
+      totalCoins: save.coins,
+    });
+    soundRef.current?.setMuted(save.muted);
+  }, [save]);
+
+  // Mount isolated Canvas simulation loop once
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+
+    const sound = new SoundEngine();
+    sound.setMuted(save.muted);
+    soundRef.current = sound;
+
+    const engine = new HillClimbEngine(canvas, sound, {
+      onHudUpdate: (snapshot) => {
+        setHud(snapshot);
+      },
+      onGameOver: (summary) => {
+        clearHeldInputs();
+        setRunSummary(summary);
+        setGameState('GAME_OVER');
+        setSave((prev) => {
+          const nextBest = Math.max(prev.bestDistances[summary.stageId] ?? 0, summary.distance);
+          return {
+            ...prev,
+            coins: prev.coins + summary.totalEarned,
+            bestDistances: {
+              ...prev.bestDistances,
+              [summary.stageId]: nextBest,
+            },
+          };
+        });
+      },
+    });
+
+    engine.configure({
+      stageId: save.selectedStage,
+      vehicleId: save.selectedVehicle,
+      upgrades: save.upgrades[save.selectedVehicle],
+      bestDistance: save.bestDistances[save.selectedStage] ?? 0,
+      totalCoins: save.coins,
+    });
+
+    const handleResize = () => {
+      const rect = container.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      engine.resize(rect.width, rect.height, dpr);
+    };
+
+    handleResize();
+    engine.startLoop();
+    engineRef.current = engine;
+
+    const resizeObserver = new ResizeObserver(handleResize);
+    resizeObserver.observe(container);
+    window.addEventListener('resize', handleResize);
+
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', handleResize);
+      engine.destroy();
+      engineRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleStartRun = useCallback(() => {
+    setGarageOpen(false);
+    setRunSummary(null);
+    clearHeldInputs();
+    setGameState('PLAYING');
+    engineRef.current?.startRun();
+  }, [clearHeldInputs]);
+
+  const handlePause = useCallback(() => {
+    if (gameStateRef.current !== 'PLAYING') return;
+    clearHeldInputs();
+    setGameState('PAUSED');
+    engineRef.current?.setState('PAUSED');
+  }, [clearHeldInputs]);
+
+  const handleResume = useCallback(() => {
+    if (gameStateRef.current !== 'PAUSED') return;
+    clearHeldInputs();
+    setGameState('PLAYING');
+    engineRef.current?.setState('PLAYING');
+  }, [clearHeldInputs]);
+
+  const handleBackToTitle = useCallback(() => {
+    clearHeldInputs();
+    setRunSummary(null);
+    setGarageOpen(false);
+    setGameState('TITLE_MENU');
+    engineRef.current?.setState('TITLE_MENU');
+  }, [clearHeldInputs]);
+
+  const handleToggleMute = useCallback(() => {
+    setSave((prev) => ({ ...prev, muted: !prev.muted }));
+  }, []);
+
+  // Keyboard controls + blur safety
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'KeyM') {
+        e.preventDefault();
+        handleToggleMute();
+        return;
+      }
+
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        e.preventDefault();
+        if (garageOpenRef.current) {
+          setGarageOpen(false);
+        } else if (gameStateRef.current === 'PLAYING') {
+          handlePause();
+        } else if (gameStateRef.current === 'PAUSED') {
+          handleResume();
+        }
+        return;
+      }
+
+      if (garageOpenRef.current) return;
+
+      if (e.code === 'Enter' || e.code === 'Space') {
+        if (gameStateRef.current === 'TITLE_MENU' || gameStateRef.current === 'GAME_OVER') {
+          e.preventDefault();
+          handleStartRun();
+          return;
+        }
+      }
+
+      if (e.code === 'KeyR' && (gameStateRef.current === 'PLAYING' || gameStateRef.current === 'PAUSED' || gameStateRef.current === 'GAME_OVER')) {
+        e.preventDefault();
+        handleStartRun();
+        return;
+      }
+
+      if (gameStateRef.current === 'PLAYING') {
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          e.preventDefault();
+          keyGasRef.current = true;
+          syncEngineInputs();
+        } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          e.preventDefault();
+          keyBrakeRef.current = true;
+          syncEngineInputs();
+        } else if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') {
+          e.preventDefault();
+          if (!e.repeat) {
+            engineRef.current?.setLiftHeld(true);
+          }
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        keyGasRef.current = false;
+        syncEngineInputs();
+      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        keyBrakeRef.current = false;
+        syncEngineInputs();
+      } else if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') {
+        engineRef.current?.setLiftHeld(false);
+      }
+    };
+
+    const onBlur = () => {
+      clearHeldInputs();
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        clearHeldInputs();
+        if (gameStateRef.current === 'PLAYING') {
+          handlePause();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [clearHeldInputs, handlePause, handleResume, handleStartRun, handleToggleMute, syncEngineInputs]);
+
+  // Garage mutations
+  const handleSelectVehicle = (id: VehicleId) => {
+    setSave((prev) => ({ ...prev, selectedVehicle: id }));
+  };
+
+  const handleUnlockVehicle = (id: VehicleId) => {
+    const cost = VEHICLES[id].unlockCost;
+    setSave((prev) => {
+      if (prev.unlockedVehicles.includes(id) || prev.coins < cost) return prev;
+      return {
+        ...prev,
+        coins: prev.coins - cost,
+        unlockedVehicles: [...prev.unlockedVehicles, id],
+        selectedVehicle: id,
+      };
+    });
+  };
+
+  const handleSelectStage = (id: StageId) => {
+    setSave((prev) => ({ ...prev, selectedStage: id }));
+  };
+
+  const handleUnlockStage = (id: StageId) => {
+    const cost = STAGES[id].unlockCost;
+    setSave((prev) => {
+      if (prev.unlockedStages.includes(id) || prev.coins < cost) return prev;
+      return {
+        ...prev,
+        coins: prev.coins - cost,
+        unlockedStages: [...prev.unlockedStages, id],
+        selectedStage: id,
+      };
+    });
+  };
+
+  const handleUpgrade = (key: UpgradeKey) => {
+    setSave((prev) => {
+      const vid = prev.selectedVehicle;
+      const curLevel = prev.upgrades[vid][key];
+      if (curLevel >= MAX_UPGRADE_LEVEL) return prev;
+      const cost = getUpgradeCost(key, curLevel);
+      if (prev.coins < cost) return prev;
+      return {
+        ...prev,
+        coins: prev.coins - cost,
+        upgrades: {
+          ...prev.upgrades,
+          [vid]: {
+            ...prev.upgrades[vid],
+            [key]: curLevel + 1,
+          },
+        },
+      };
+    });
+  };
+
+  const currentStage = STAGES[save.selectedStage];
+  const currentVehicle = VEHICLES[save.selectedVehicle];
+  const stageBest = save.bestDistances[save.selectedStage] ?? 0;
+
+  return (
+    <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 select-none">
+      {/* Isolated Canvas Playfield */}
+      <div ref={containerRef} className="absolute inset-0">
+        <canvas ref={canvasRef} className="block h-full w-full" />
+      </div>
+
+      {/* TITLE SCREEN OVERLAY — positioned cleanly in upper calm sky space */}
+      {gameState === 'TITLE_MENU' && !garageOpen && (
+        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-6 sm:p-10">
+          <div className="flex items-start justify-between gap-4">
+            <div className="pointer-events-auto max-w-xl">
+              <TitleLockup />
+
+              {/* Unboxed setup summary */}
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm font-semibold text-white drop-shadow-[0_2px_4px_rgba(2,6,23,0.85)]">
+                <span>{currentVehicle.name}</span>
+                <span aria-hidden="true">·</span>
+                <span>{currentStage.name}</span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">Best {stageBest}m</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-amber-300 tabular-nums">
+                  {save.coins.toLocaleString()} coins
+                </span>
+              </div>
+
+              {/* Primary CTA + Garage Action */}
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleStartRun}
+                  className="whitespace-nowrap shrink-0 rounded-xl bg-amber-500 px-7 py-3.5 font-display text-2xl font-extrabold tracking-wide text-slate-950 shadow-xl transition-transform duration-150 hover:scale-[1.02] hover:bg-amber-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  Drive Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGarageOpen(true)}
+                  className="flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 px-5 py-3.5 text-sm font-bold text-white shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                >
+                  <Wrench className="h-4 w-4 text-amber-400" />
+                  <span>Garage & Stages</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Mute toggle */}
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              aria-label={save.muted ? 'Unmute audio' : 'Mute audio'}
+              className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+            >
+              {save.muted ? <VolumeX className="h-5 w-5 text-slate-400" /> : <Volume2 className="h-5 w-5" />}
+            </button>
+          </div>
+
+          {/* Single flat control-hint line */}
+          <div className="flex items-center justify-center sm:justify-start">
+            <p className="rounded-lg bg-slate-950/80 px-3.5 py-2 text-xs font-medium text-slate-200 shadow">
+              D / Right Gas · A / Left Brake · Space / W Lift · Esc / P Pause · M Mute
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* ACTIVE PLAY HUD */}
+      {gameState === 'PLAYING' && (
+        <HudOverlay
+          hud={hud}
+          muted={save.muted}
+          onToggleMute={handleToggleMute}
+          onPause={handlePause}
+          onGasChange={(held) => {
+            pointerGasRef.current = held;
+            syncEngineInputs();
+          }}
+          onBrakeChange={(held) => {
+            pointerBrakeRef.current = held;
+            syncEngineInputs();
+          }}
+          onLiftChange={(held) => {
+            engineRef.current?.setLiftHeld(held);
+          }}
+        />
+      )}
+
+      {/* PAUSE & GAME OVER MODALS */}
+      {(gameState === 'PAUSED' || gameState === 'GAME_OVER') && !garageOpen && (
+        <EndModal
+          mode={gameState}
+          summary={runSummary}
+          stageId={save.selectedStage}
+          vehicleId={save.selectedVehicle}
+          onResume={handleResume}
+          onRestart={handleStartRun}
+          onOpenGarage={() => setGarageOpen(true)}
+          onBackToTitle={handleBackToTitle}
+        />
+      )}
+
+      {/* GARAGE & STAGES MODAL */}
+      {garageOpen && (
+        <GarageModal
+          save={save}
+          onClose={() => setGarageOpen(false)}
+          onSelectVehicle={handleSelectVehicle}
+          onUnlockVehicle={handleUnlockVehicle}
+          onSelectStage={handleSelectStage}
+          onUnlockStage={handleUnlockStage}
+          onUpgrade={handleUpgrade}
+          onStartDrive={handleStartRun}
+        />
+      )}
+    </div>
+  );
+}

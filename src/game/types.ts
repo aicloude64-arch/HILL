@@ -1,0 +1,125 @@
+export type GameState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
+
+export type StageId = 'countryside' | 'canyon' | 'moon';
+
+export type VehicleId = 'jeep' | 'moto' | 'buggy';
+
+export type UpgradeKey = 'engine' | 'suspension' | 'tires' | 'fuel';
+
+export type UpgradeLevels = Record<UpgradeKey, number>;
+
+export interface SaveData {
+  coins: number;
+  selectedStage: StageId;
+  selectedVehicle: VehicleId;
+  unlockedStages: StageId[];
+  unlockedVehicles: VehicleId[];
+  upgrades: Record<VehicleId, UpgradeLevels>;
+  bestDistances: Record<StageId, number>;
+  muted: boolean;
+}
+
+export interface VehicleSpec {
+  id: VehicleId;
+  name: string;
+  tagline: string;
+  unlockCost: number;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  wheelBase: number;
+  rearOffset: number;
+  frontOffset: number;
+  wheelRadius: number;
+  suspensionRest: number;
+  suspensionTravel: number;
+  springK: number;
+  damperC: number;
+  baseTorque: number;
+  maxSpeed: number;
+  airPitchTorque: number;
+  gripMultiplier: number;
+  fuelCapacity: number;
+  fuelDrainRate: number;
+  headOffsetX: number;
+  headOffsetY: number;
+  roofHeight: number;
+  chassisHalfWidth: number;
+  inertia: number;
+  awd: boolean;
+}
+
+export interface StageSpec {
+  id: StageId;
+  name: string;
+  subtitle: string;
+  unlockCost: number;
+  gravity: number;
+  gripFactor: number;
+  skyTop: string;
+  skyMid: string;
+  skyBottom: string;
+  sunColor: string;
+  sunGlow: string;
+  ridgeFar: string;
+  ridgeMid: string;
+  ridgeNear: string;
+  surfaceColor: string;
+  surfaceHighlight: string;
+  soilTop: string;
+  soilDeep: string;
+  accentPropColor: string;
+  hasStars: boolean;
+  hillAmpBase: number;
+  hillAmpMax: number;
+  roughness: number;
+}
+
+export interface HudSnapshot {
+  distance: number;
+  bestDistance: number;
+  speedKmh: number;
+  fuelRatio: number;
+  runCoins: number;
+  totalCoins: number;
+  stuntBonus: number;
+  flipsCount: number;
+  rpmRatio: number;
+  airtimeActive: boolean;
+  wheelieActive: boolean;
+  lowFuel: boolean;
+  gasHeld: boolean;
+  brakeHeld: boolean;
+  liftCharge: number;
+  liftReady: boolean;
+  liftHeld: boolean;
+}
+
+export type CrashReason = 'NECK_FLIP' | 'OUT_OF_FUEL';
+
+export interface RunSummary {
+  stageId: StageId;
+  vehicleId: VehicleId;
+  distance: number;
+  bestDistance: number;
+  isNewRecord: boolean;
+  pickupCoins: number;
+  stuntCoins: number;
+  milestoneCoins: number;
+  totalEarned: number;
+  flips: number;
+  maxAirSeconds: number;
+  reason: CrashReason;
+}
+
+export interface StuntCallout {
+  id: number;
+  text: string;
+  subtext?: string;
+  x: number;
+  y: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}

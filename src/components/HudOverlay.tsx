@@ -1,0 +1,213 @@
+import React from 'react';
+import { Pause, Volume2, VolumeX } from 'lucide-react';
+import { HudSnapshot } from '../game/types';
+
+interface HudOverlayProps {
+  hud: HudSnapshot;
+  muted: boolean;
+  onToggleMute: () => void;
+  onPause: () => void;
+  onGasChange: (held: boolean) => void;
+  onBrakeChange: (held: boolean) => void;
+  onLiftChange: (held: boolean) => void;
+}
+
+export const HudOverlay: React.FC<HudOverlayProps> = ({
+  hud,
+  muted,
+  onToggleMute,
+  onPause,
+  onGasChange,
+  onBrakeChange,
+  onLiftChange,
+}) => {
+  const fuelPct = Math.round(hud.fuelRatio * 100);
+  const fuelBarColor =
+    hud.fuelRatio > 0.45
+      ? 'bg-emerald-500'
+      : hud.fuelRatio > 0.22
+      ? 'bg-amber-400'
+      : 'bg-red-500';
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-5">
+      {/* Top Row: Telemetry left, Mute + Pause right */}
+      <div className="flex items-start justify-between gap-4">
+        {/* Top-left compact telemetry cluster */}
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-700/80 bg-slate-950/90 px-3.5 py-2.5 shadow-lg">
+            {/* Fuel Meter */}
+            <div className="flex items-center gap-2.5">
+              <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-red-400" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <path d="M4 20V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v14H4Z" />
+                <path d="M15 9h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2v0" />
+                <path d="M7 8h5v4H7z" fill="currentColor" />
+              </svg>
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-3 text-[11px] font-bold tracking-wide text-slate-300">
+                  <span>{hud.lowFuel ? 'LOW FUEL' : 'FUEL'}</span>
+                  <span className={`font-mono tabular-nums ${hud.lowFuel ? 'text-red-400' : 'text-slate-100'}`}>
+                    {fuelPct}%
+                  </span>
+                </div>
+                <div className="h-2.5 w-28 sm:w-36 overflow-hidden rounded-sm bg-slate-800 border border-slate-700">
+                  <div
+                    className={`h-full transition-transform duration-100 origin-left ${fuelBarColor}`}
+                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, hud.fuelRatio))})` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="h-7 w-px bg-slate-800 hidden sm:block" aria-hidden="true" />
+
+            {/* Distance & Best */}
+            <div className="flex items-baseline gap-2">
+              <span className="font-display text-2xl font-extrabold leading-none text-white tabular-nums">
+                {hud.distance}m
+              </span>
+              <span className="text-xs font-medium text-slate-400 tabular-nums">
+                / Best {Math.max(hud.bestDistance, hud.distance)}m
+              </span>
+            </div>
+
+            <div className="h-7 w-px bg-slate-800 hidden sm:block" aria-hidden="true" />
+
+            {/* Coins */}
+            <div className="flex items-center gap-1.5">
+              <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" aria-hidden="true">
+                <circle cx="10" cy="10" r="8.5" fill="#FACC15" stroke="#92400E" strokeWidth="2" />
+                <circle cx="10" cy="10" r="4.5" fill="#FEF08A" />
+              </svg>
+              <span className="font-mono text-sm font-bold text-amber-300 tabular-nums">
+                {hud.totalCoins.toLocaleString()}
+              </span>
+            </div>
+          </div>
+
+          {/* Unboxed status line for speed & live stunt cue */}
+          <div className="flex items-center gap-2 px-1 text-xs font-semibold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+            <span className="font-mono tabular-nums">{hud.speedKmh} km/h</span>
+            {hud.flipsCount > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-amber-300 tabular-nums">{hud.flipsCount} Flips</span>
+              </>
+            )}
+            {hud.airtimeActive && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-emerald-300">Air Control Active</span>
+              </>
+            )}
+            {hud.wheelieActive && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-orange-300">Wheelie Balance</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Top-right controls */}
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleMute}
+            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+          >
+            {muted ? <VolumeX className="h-5 w-5 text-slate-400" /> : <Volume2 className="h-5 w-5" />}
+          </button>
+          <button
+            type="button"
+            onClick={onPause}
+            aria-label="Pause game"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+          >
+            <Pause className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Bottom Row: Compact Corner Tactile Pedals + LIFT */}
+      <div className="flex items-end justify-between gap-3">
+        {/* Brake / Pitch Down Pedal */}
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            onBrakeChange(true);
+          }}
+          onPointerUp={() => onBrakeChange(false)}
+          onPointerLeave={() => onBrakeChange(false)}
+          onPointerCancel={() => onBrakeChange(false)}
+          aria-label="Brake or tilt forward"
+          className={`pointer-events-auto touch-none flex flex-col items-center justify-center rounded-xl border-2 px-5 py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+            hud.brakeHeld
+              ? 'translate-y-1 scale-95 border-red-400 bg-red-600 text-white'
+              : 'border-slate-600 bg-slate-900/90 text-slate-100 hover:bg-slate-800'
+          }`}
+        >
+          <span className="font-display text-xl font-extrabold tracking-wider leading-none">BRAKE</span>
+          <span className="mt-1 text-[11px] font-medium text-slate-300">A / Left</span>
+        </button>
+
+        {/* Right cluster: LIFT + GAS */}
+        <div className="flex items-end gap-2.5 sm:gap-3">
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              onLiftChange(true);
+            }}
+            onPointerUp={() => onLiftChange(false)}
+            onPointerLeave={() => onLiftChange(false)}
+            onPointerCancel={() => onLiftChange(false)}
+            aria-label="Hydraulic lift jump"
+            className={`pointer-events-auto touch-none relative overflow-hidden flex flex-col items-center justify-center rounded-xl border-2 px-5 py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
+              hud.liftHeld && hud.liftReady
+                ? 'translate-y-1 scale-95 border-sky-300 bg-sky-500 text-slate-950'
+                : hud.liftReady
+                ? 'border-sky-400 bg-sky-600 text-white hover:bg-sky-500'
+                : 'border-slate-700 bg-slate-900/90 text-slate-400'
+            }`}
+          >
+            {/* Cooldown fill bar along bottom edge */}
+            <span
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-sky-300 origin-left transition-transform duration-75"
+              style={{ transform: `scaleX(${hud.liftCharge})` }}
+            />
+            <span className="font-display text-xl font-extrabold tracking-wider leading-none">
+              LIFT
+            </span>
+            <span className={`mt-1 text-[11px] font-medium ${hud.liftReady ? 'text-sky-100' : 'text-slate-400'}`}>
+              {hud.liftReady ? 'Space / W' : 'Charging'}
+            </span>
+          </button>
+
+          {/* Gas / Pitch Up Pedal */}
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              onGasChange(true);
+            }}
+            onPointerUp={() => onGasChange(false)}
+            onPointerLeave={() => onGasChange(false)}
+            onPointerCancel={() => onGasChange(false)}
+            aria-label="Gas or tilt back"
+            className={`pointer-events-auto touch-none flex flex-col items-center justify-center rounded-xl border-2 px-6 py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+              hud.gasHeld
+                ? 'translate-y-1 scale-95 border-emerald-300 bg-emerald-600 text-white'
+                : 'border-slate-600 bg-slate-900/90 text-slate-100 hover:bg-slate-800'
+            }`}
+          >
+            <span className="font-display text-xl font-extrabold tracking-wider leading-none">GAS</span>
+            <span className="mt-1 text-[11px] font-medium text-slate-300">D / Right</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
