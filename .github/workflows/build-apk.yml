@@ -15,6 +15,8 @@ jobs:
   build-apk:
     name: Build Crestline Climb APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -98,3 +100,27 @@ jobs:
           name: CrestlineClimb-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Prepare public APK file
+        if: github.event_name != 'pull_request'
+        env:
+          RELEASE_BUILT: ${{ steps.release.outputs.built }}
+        run: |
+          mkdir -p release-out
+          if [ "$RELEASE_BUILT" = "true" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk release-out/CrestlineClimb.apk
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk release-out/CrestlineClimb.apk
+          fi
+
+      - name: Publish Public GitHub Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Crestline Climb APK (Latest)
+          body: |
+            Download **CrestlineClimb.apk** below and install it on your Android device.
+          files: release-out/CrestlineClimb.apk
+          prerelease: false
+          make_latest: 'true'
