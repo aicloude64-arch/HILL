@@ -66,7 +66,12 @@ export class HillClimbEngine {
   private stuntCoins = 0;
   private milestoneCoins = 0;
   private flipsCount = 0;
+  private backflipsCount = 0;
   private maxAirSeconds = 0;
+  private totalAirSeconds = 0;
+  private totalAirDistance = 0;
+  private wheeliesCount = 0;
+  private fuelCansCount = 0;
   private nextMilestone = 100;
 
   // Stunt tracking
@@ -260,7 +265,12 @@ export class HillClimbEngine {
     this.stuntCoins = 0;
     this.milestoneCoins = 0;
     this.flipsCount = 0;
+    this.backflipsCount = 0;
     this.maxAirSeconds = 0;
+    this.totalAirSeconds = 0;
+    this.totalAirDistance = 0;
+    this.wheeliesCount = 0;
+    this.fuelCansCount = 0;
     this.nextMilestone = 100;
 
     this.airTime = 0;
@@ -647,10 +657,16 @@ export class HillClimbEngine {
         this.nextMilestone += 100;
       }
 
-      // Stunt tracking: Flips & Big Air
+      // Stunt tracking: Flips, Backflips & Airtime Distance
       if (bothAir) {
         this.airTime += dt;
         this.airAngleAccum += this.angVel * dt;
+        if (this.airTime >= 0.18) {
+          this.totalAirSeconds += dt;
+          if (this.vx > 0) {
+            this.totalAirDistance += this.vx * dt;
+          }
+        }
       } else {
         if (this.airTime > 0.35 && Math.cos(this.angle) > 0.12) {
           const completedFlips = Math.floor((Math.abs(this.airAngleAccum) + 0.9) / (Math.PI * 2));
@@ -659,6 +675,9 @@ export class HillClimbEngine {
             const flipBonus = completedFlips * 50;
             this.stuntCoins += flipBonus;
             this.flipsCount += completedFlips;
+            if (isBackflip) {
+              this.backflipsCount += completedFlips;
+            }
             this.sound.playStunt();
             const label =
               completedFlips > 1
@@ -695,6 +714,7 @@ export class HillClimbEngine {
         if (this.wheelieTime >= 0.65 && this.wheelieTickTimer >= 0.5) {
           this.wheelieTickTimer = 0;
           this.stuntCoins += 10;
+          this.wheeliesCount += 1;
           this.particles.addCallout('WHEELIE!', this.x - 0.5, this.y + 2.1, '#FB923C', '+10');
         }
       } else {
@@ -758,6 +778,7 @@ export class HillClimbEngine {
           this.particles.addCallout(`+${item.value}`, item.x, item.y + 0.5, '#FDE047');
         } else {
           this.fuel = this.maxFuel;
+          this.fuelCansCount += 1;
           this.outOfFuelStoppedTimer = 0;
           this.sound.playFuel();
           this.particles.emitBurst(item.x, item.y, 12, '#EF4444', 1.8, 5.2, 0.06, 0.13, 0.45);
@@ -829,7 +850,12 @@ export class HillClimbEngine {
       milestoneCoins: this.milestoneCoins,
       totalEarned,
       flips: this.flipsCount,
+      backflips: this.backflipsCount,
       maxAirSeconds: Number(this.maxAirSeconds.toFixed(1)),
+      airtimeSeconds: Number(this.totalAirSeconds.toFixed(1)),
+      airtimeDistance: Math.round(this.totalAirDistance),
+      wheelies: this.wheeliesCount,
+      fuelCans: this.fuelCansCount,
       reason,
     });
   }

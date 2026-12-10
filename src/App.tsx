@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Gift, Volume2, VolumeX, Wrench } from 'lucide-react';
-import { DailyRewardModal } from './components/DailyRewardModal';
+import { Gift, Target, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { DailyModalTab, DailyRewardModal } from './components/DailyRewardModal';
 import { EndModal } from './components/EndModal';
 import { GarageModal } from './components/GarageModal';
 import { HudOverlay } from './components/HudOverlay';
@@ -9,8 +9,24 @@ import { SoundEngine } from './game/audio';
 import { getUpgradeCost, MAX_UPGRADE_LEVEL, STAGES, VEHICLES } from './game/catalog';
 import { applyDailyRewardClaim, getDailyRewardStatus, getLocalDateKey } from './game/dailyRewards';
 import { HillClimbEngine } from './game/engine';
+import {
+  applyRunToDailyQuests,
+  claimDailyQuestReward,
+  getHydratedDailyQuests,
+  getReadyQuestsCount,
+} from './game/quests';
 import { loadSave, writeSave } from './game/storage';
-import { DailyRewardSpec, GameState, HudSnapshot, RunSummary, SaveData, StageId, UpgradeKey, VehicleId } from './game/types';
+import {
+  DailyQuestSpec,
+  DailyRewardSpec,
+  GameState,
+  HudSnapshot,
+  RunSummary,
+  SaveData,
+  StageId,
+  UpgradeKey,
+  VehicleId,
+} from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
   distance: 0,
@@ -51,8 +67,11 @@ export default function App() {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [garageOpen, setGarageOpen] = useState(false);
   const [dailyOpen, setDailyOpen] = useState(false);
+  const [dailyTab, setDailyTab] = useState<DailyModalTab>('quests');
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
-  const [justClaimed, setJustClaimed] = useState<DailyRewardSpec | null>(null);
+  const [justClaimedLogin, setJustClaimedLogin] = useState<DailyRewardSpec | null>(null);
+  const [justClaimedQuest, setJustClaimedQuest] = useState<DailyQuestSpec | null>(null);
+  const [runCompletedQuests, setRunCompletedQuests] = useState<DailyQuestSpec[]>([]);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => detectTouchDevice());
@@ -90,6 +109,7 @@ export default function App() {
   const gameStateRef = useRef<GameState>('TITLE_MENU');
   const garageOpenRef = useRef(false);
   const dailyOpenRef = useRef(false);
+  const dailyQuestsRef = useRef(save.dailyQuests);
 
   useEffect(() => {
     gameStateRef.current = gameState;
@@ -102,6 +122,10 @@ export default function App() {
   useEffect(() => {
     dailyOpenRef.current = dailyOpen;
   }, [dailyOpen]);
+
+  useEffect(() => {
+    dailyQuestsRef.current = save.dailyQuests;
+  }, [save.dailyQuests]);
 
   const syncEngineInputs = useCallback(() => {
     engineRef.current?.setInputs(
@@ -148,10 +172,15 @@ export default function App() {
       },
       onGameOver: (summary) => {
         clearHeldInputs();
+        const key = getLocalDateKey();
+        setTodayKey(key);
+        const { newlyCompleted } = applyRunToDailyQuests(dailyQuestsRef.current, summary, key);
+        setRunCompletedQuests(newlyCompleted);
         setRunSummary(summary);
         setGameState('GAME_OVER');
         setSave((prev) => {
           const nextBest = Math.max(prev.bestDistances[summary.stageId] ?? 0, summary.distance);
+          const updatedQuests = applyRunToDailyQuests(prev.dailyQuests, summary, key).nextState;
           return {
             ...prev,
             coins: prev.coins + summary.totalEarned,
@@ -159,6 +188,7 @@ export default function App() {
               ...prev.bestDistances,
               [summary.stageId]: nextBest,
             },
+            dailyQuests: updatedQuests,
           };
         });
       },
@@ -198,7 +228,9 @@ export default function App() {
   const handleStartRun = useCallback(() => {
     setGarageOpen(false);
     setDailyOpen(false);
-    setJustClaimed(null);
+    setJustClaimedLogin(null);
+    setJustClaimedQuest(null);
+    setRunCompletedQuests([]);
     setRunSummary(null);
     clearHeldInputs();
     setGameState('PLAYING');
@@ -222,9 +254,11 @@ export default function App() {
   const handleBackToTitle = useCallback(() => {
     clearHeldInputs();
     setRunSummary(null);
+    setRunCompletedQuests([]);
     setGarageOpen(false);
     setDailyOpen(false);
-    setJustClaimed(null);
+    setJustClaimedLogin(null);
+    setJustClaimedQuest(null);
     setGameState('TITLE_MENU');
     engineRef.current?.setState('TITLE_MENU');
   }, [clearHeldInputs]);
@@ -233,9 +267,11 @@ export default function App() {
     setSave((prev) => ({ ...prev, muted: !prev.muted }));
   }, []);
 
-  const handleOpenDailyRewards = useCallback(() => {
+  const handleOpenDailyHub = useCallback((initialTab: DailyModalTab) => {
     setTodayKey(getLocalDateKey());
-    setJustClaimed(null);
+    setJustClaimedLogin(null);
+    setJustClaimedQuest(null);
+    setDailyTab(initialTab);
     setDailyOpen(true);
   }, []);
 
@@ -245,9 +281,22 @@ export default function App() {
     const result = applyDailyRewardClaim(save, key);
     if (!result) return;
     setSave(result.nextSave);
-    setJustClaimed(result.claimed);
+    setJustClaimedLogin(result.claimed);
     soundRef.current?.playStunt();
   }, [save]);
+
+  const handleClaimQuest = useCallback(
+    (questId: string) => {
+      const key = getLocalDateKey();
+      setTodayKey(key);
+      const result = claimDailyQuestReward(save, questId, key);
+      if (!result) return;
+      setSave(result.nextSave);
+      setJustClaimedQuest(result.claimedSpec);
+      soundRef.current?.playStunt();
+    },
+    [save]
+  );
 
   // Keyboard controls + blur safety
   useEffect(() => {
@@ -262,7 +311,8 @@ export default function App() {
         e.preventDefault();
         if (dailyOpenRef.current) {
           setDailyOpen(false);
-          setJustClaimed(null);
+          setJustClaimedLogin(null);
+          setJustClaimedQuest(null);
         } else if (garageOpenRef.current) {
           setGarageOpen(false);
         } else if (gameStateRef.current === 'PLAYING') {
@@ -428,6 +478,8 @@ export default function App() {
   const currentVehicle = VEHICLES[save.selectedVehicle];
   const stageBest = save.bestDistances[save.selectedStage] ?? 0;
   const dailyStatus = getDailyRewardStatus(save.dailyReward, todayKey);
+  const dailyQuests = getHydratedDailyQuests(save.dailyQuests, todayKey);
+  const readyQuestsCount = getReadyQuestsCount(save.dailyQuests, todayKey);
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 select-none">
@@ -448,7 +500,7 @@ export default function App() {
           }}
         >
           <div className="flex items-start justify-between gap-4">
-            <div className="pointer-events-auto max-w-2xl">
+            <div className="pointer-events-auto max-w-3xl">
               <TitleLockup />
 
               {/* Unboxed setup summary */}
@@ -472,34 +524,48 @@ export default function App() {
                 )}
               </div>
 
-              {/* Primary CTA + Garage + Daily Reward Actions */}
-              <div className="mt-5 flex flex-wrap items-center gap-2.5 sm:gap-3">
+              {/* Primary CTA + Garage + Daily Quests & Login Actions */}
+              <div className="mt-5 flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={handleStartRun}
-                  className="whitespace-nowrap shrink-0 rounded-xl bg-amber-500 px-7 py-3.5 font-display text-2xl font-extrabold tracking-wide text-slate-950 shadow-xl transition-transform duration-150 hover:scale-[1.02] hover:bg-amber-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="whitespace-nowrap shrink-0 rounded-xl bg-amber-500 px-6 py-3 font-display text-2xl font-extrabold tracking-wide text-slate-950 shadow-xl transition-transform duration-150 hover:scale-[1.02] hover:bg-amber-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   Drive Now
                 </button>
                 <button
                   type="button"
                   onClick={() => setGarageOpen(true)}
-                  className="flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 px-5 py-3.5 text-sm font-bold text-white shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 px-4 py-3 text-sm font-bold text-white shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   <Wrench className="h-4 w-4 text-amber-400" />
                   <span>Garage & Stages</span>
                 </button>
                 <button
                   type="button"
-                  onClick={handleOpenDailyRewards}
-                  className={`flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border px-4 py-3.5 text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  onClick={() => handleOpenDailyHub('quests')}
+                  className={`flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border px-4 py-3 text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                    readyQuestsCount > 0
+                      ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
+                      : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-800'
+                  }`}
+                >
+                  <Target className={`h-4 w-4 ${readyQuestsCount > 0 ? 'text-emerald-300' : 'text-amber-400'}`} />
+                  <span>
+                    {readyQuestsCount > 0 ? `Quests · ${readyQuestsCount} Ready` : 'Daily Quests'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenDailyHub('login')}
+                  className={`flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border px-4 py-3 text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     dailyStatus.canClaimToday
                       ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
                       : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-800'
                   }`}
                 >
                   <Gift className={`h-4 w-4 ${dailyStatus.canClaimToday ? 'text-emerald-300' : 'text-amber-400'}`} />
-                  <span>{dailyStatus.canClaimToday ? 'Daily Reward · Ready' : 'Daily Reward'}</span>
+                  <span>{dailyStatus.canClaimToday ? 'Daily Login · Ready' : 'Daily Login'}</span>
                 </button>
               </div>
             </div>
@@ -556,9 +622,12 @@ export default function App() {
           stageId={save.selectedStage}
           vehicleId={save.selectedVehicle}
           isTouchDevice={isTouchDevice}
+          readyQuestsCount={readyQuestsCount}
+          completedQuests={runCompletedQuests}
           onResume={handleResume}
           onRestart={handleStartRun}
           onOpenGarage={() => setGarageOpen(true)}
+          onOpenQuests={() => handleOpenDailyHub('quests')}
           onBackToTitle={handleBackToTitle}
         />
       )}
@@ -578,20 +647,26 @@ export default function App() {
         />
       )}
 
-      {/* DAILY LOGIN REWARDS MODAL */}
+      {/* DAILY QUESTS & LOGIN REWARDS MODAL */}
       {dailyOpen && (
         <DailyRewardModal
+          initialTab={dailyTab}
           save={save}
-          status={dailyStatus}
-          justClaimed={justClaimed}
-          onClaim={handleClaimDailyReward}
+          loginStatus={dailyStatus}
+          quests={dailyQuests}
+          justClaimedLogin={justClaimedLogin}
+          justClaimedQuest={justClaimedQuest}
+          onClaimLogin={handleClaimDailyReward}
+          onClaimQuest={handleClaimQuest}
           onClose={() => {
             setDailyOpen(false);
-            setJustClaimed(null);
+            setJustClaimedLogin(null);
+            setJustClaimedQuest(null);
           }}
           onOpenGarage={() => {
             setDailyOpen(false);
-            setJustClaimed(null);
+            setJustClaimedLogin(null);
+            setJustClaimedQuest(null);
             setGarageOpen(true);
           }}
           onStartDrive={handleStartRun}

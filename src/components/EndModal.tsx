@@ -1,6 +1,6 @@
 import React from 'react';
 import { STAGES, VEHICLES } from '../game/catalog';
-import { GameState, RunSummary, StageId, VehicleId } from '../game/types';
+import { DailyQuestSpec, GameState, RunSummary, StageId, VehicleId } from '../game/types';
 
 interface EndModalProps {
   mode: Extract<GameState, 'PAUSED' | 'GAME_OVER'>;
@@ -8,9 +8,12 @@ interface EndModalProps {
   stageId: StageId;
   vehicleId: VehicleId;
   isTouchDevice: boolean;
+  readyQuestsCount: number;
+  completedQuests: DailyQuestSpec[];
   onResume: () => void;
   onRestart: () => void;
   onOpenGarage: () => void;
+  onOpenQuests: () => void;
   onBackToTitle: () => void;
 }
 
@@ -20,9 +23,12 @@ export const EndModal: React.FC<EndModalProps> = ({
   stageId,
   vehicleId,
   isTouchDevice,
+  readyQuestsCount,
+  completedQuests,
   onResume,
   onRestart,
   onOpenGarage,
+  onOpenQuests,
   onBackToTitle,
 }) => {
   const isGameOver = mode === 'GAME_OVER' && summary !== null;
@@ -88,7 +94,7 @@ export const EndModal: React.FC<EndModalProps> = ({
                   <span className="font-mono tabular-nums">+{summary.pickupCoins.toLocaleString()}</span>
                 </div>
                 <div className="flex items-center justify-between text-slate-300">
-                  <span>Stunt Bonus ({summary.flips} Flips · {summary.maxAirSeconds}s Air)</span>
+                  <span>Stunt Bonus ({summary.flips} Flips · {summary.airtimeDistance}m Air)</span>
                   <span className="font-mono tabular-nums">+{summary.stuntCoins.toLocaleString()}</span>
                 </div>
                 <div className="flex items-center justify-between text-slate-300">
@@ -99,6 +105,11 @@ export const EndModal: React.FC<EndModalProps> = ({
                   <span>Total Earned</span>
                   <span className="font-mono tabular-nums">+{summary.totalEarned.toLocaleString()} coins</span>
                 </div>
+                {completedQuests.length > 0 && (
+                  <p className="text-xs font-semibold text-emerald-300 truncate">
+                    Quest Complete: {completedQuests.map((q) => q.title).join(', ')}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -107,21 +118,30 @@ export const EndModal: React.FC<EndModalProps> = ({
               <button
                 type="button"
                 onClick={onRestart}
-                className="w-full whitespace-nowrap rounded-xl bg-amber-500 px-5 py-3 text-base font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                className="w-full whitespace-nowrap rounded-xl bg-amber-500 px-5 py-2.5 text-base font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
               >
                 Drive Again
               </button>
+              {readyQuestsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenQuests}
+                  className="w-full whitespace-nowrap rounded-xl border border-emerald-400 bg-emerald-950/70 px-4 py-2 text-sm font-bold text-emerald-200 transition-colors hover:bg-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  Daily Quests · {readyQuestsCount} Ready
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenGarage}
-                className="w-full whitespace-nowrap rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                className="w-full whitespace-nowrap rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 Garage & Upgrades
               </button>
               <button
                 type="button"
                 onClick={onBackToTitle}
-                className="w-full whitespace-nowrap rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                className="w-full whitespace-nowrap rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 Title Menu
               </button>

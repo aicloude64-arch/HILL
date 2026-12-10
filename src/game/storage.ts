@@ -1,4 +1,4 @@
-import { DailyRewardState, SaveData, StageId, UpgradeLevels, VehicleId } from './types';
+import { DailyQuestsState, DailyRewardState, SaveData, StageId, UpgradeLevels, VehicleId } from './types';
 
 const STORAGE_KEY = 'crestline_climb_save_v1';
 
@@ -13,6 +13,12 @@ const DEFAULT_DAILY_REWARD: DailyRewardState = {
   streak: 0,
   lastClaimDate: null,
   totalClaims: 0,
+};
+
+const DEFAULT_DAILY_QUESTS: DailyQuestsState = {
+  dateKey: null,
+  quests: [],
+  totalCompleted: 0,
 };
 
 export function createDefaultSave(): SaveData {
@@ -34,6 +40,7 @@ export function createDefaultSave(): SaveData {
       moon: 0,
     },
     dailyReward: { ...DEFAULT_DAILY_REWARD },
+    dailyQuests: { ...DEFAULT_DAILY_QUESTS },
     muted: false,
   };
 }
@@ -51,6 +58,7 @@ export function loadSave(): SaveData {
       v === 'jeep' || v === 'moto' || v === 'buggy';
 
     const rawDaily = parsed.dailyReward;
+    const rawQuests = parsed.dailyQuests;
     const validDateKey = (v: unknown): v is string =>
       typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
@@ -85,6 +93,28 @@ export function loadSave(): SaveData {
           typeof rawDaily?.totalClaims === 'number' && Number.isFinite(rawDaily.totalClaims)
             ? Math.max(0, Math.floor(rawDaily.totalClaims))
             : fallback.dailyReward.totalClaims,
+      },
+      dailyQuests: {
+        dateKey: validDateKey(rawQuests?.dateKey) ? rawQuests.dateKey : null,
+        quests: Array.isArray(rawQuests?.quests)
+          ? rawQuests.quests
+              .filter(
+                (q): q is { id: string; progress: number; claimed: boolean } =>
+                  Boolean(q && typeof q.id === 'string')
+              )
+              .map((q) => ({
+                id: q.id,
+                progress:
+                  typeof q.progress === 'number' && Number.isFinite(q.progress)
+                    ? Math.max(0, Math.floor(q.progress))
+                    : 0,
+                claimed: Boolean(q.claimed),
+              }))
+          : [],
+        totalCompleted:
+          typeof rawQuests?.totalCompleted === 'number' && Number.isFinite(rawQuests.totalCompleted)
+            ? Math.max(0, Math.floor(rawQuests.totalCompleted))
+            : 0,
       },
       muted: Boolean(parsed.muted),
     };

@@ -22,6 +22,41 @@ export interface DailyRewardSpec {
   partLabel?: string;
 }
 
+export type QuestMetric =
+  | 'airtime_distance'
+  | 'airtime_seconds'
+  | 'backflips'
+  | 'flips'
+  | 'wheelies'
+  | 'best_run_distance'
+  | 'total_distance'
+  | 'pickup_coins'
+  | 'fuel_cans';
+
+export interface DailyQuestSpec {
+  id: string;
+  category: 'Airtime' | 'Stunts' | 'Climb';
+  title: string;
+  description: string;
+  metric: QuestMetric;
+  target: number;
+  unit: string;
+  rewardCoins: number;
+  isPeak?: boolean;
+}
+
+export interface DailyQuestProgress {
+  id: string;
+  progress: number;
+  claimed: boolean;
+}
+
+export interface DailyQuestsState {
+  dateKey: string | null;
+  quests: DailyQuestProgress[];
+  totalCompleted: number;
+}
+
 export interface SaveData {
   coins: number;
   freeParts: number;
@@ -32,6 +67,7 @@ export interface SaveData {
   upgrades: Record<VehicleId, UpgradeLevels>;
   bestDistances: Record<StageId, number>;
   dailyReward: DailyRewardState;
+  dailyQuests: DailyQuestsState;
   muted: boolean;
 }
 
@@ -124,7 +160,12 @@ export interface RunSummary {
   milestoneCoins: number;
   totalEarned: number;
   flips: number;
+  backflips: number;
   maxAirSeconds: number;
+  airtimeSeconds: number;
+  airtimeDistance: number;
+  wheelies: number;
+  fuelCans: number;
   reason: CrashReason;
 }
 
