@@ -1,18 +1,24 @@
-# Crestline Climb — 2D Off-Road Hill Climbing Game (Android APK)
+# Crestline Climb — 2D Off-Road Hill Climbing Game (Web, Desktop, iOS & Android APK)
 
-**Crestline Climb** is a 2D physics off-road hill-climbing racing game built for Android and mobile touchscreens. Climb steep low-gravity ridges, fire **Nitro Boost** & hydraulic **Lift** jumps over cliffs, land backflips and wheelies, battle dynamic snowstorms and desert dust gusts, earn daily rewards & trophy milestones, and tune your vehicles across four distinct biomes.
+**Crestline Climb** is a cross-platform 2D physics off-road hill-climbing racing game built as an installable **Progressive Web App (PWA)** and **Android APK**. Playable with **multi-touch pedals**, **keyboard**, or **mouse** across **Android, iPhone/iPad, Windows, Mac, Linux, and Chromebooks**—with full **offline support**, custom **vehicle paint & decals**, **Nitro Boost**, hydraulic **Lift** jumps, dynamic snowstorms and desert dust gusts, daily rewards, quests, and trophy milestones.
 
 ---
 
-## Download Android APK
+## Play & Install on Any Device
 
+### 1. Android Phone / Tablet (Direct APK)
 - **Direct APK Download:** [`CrestlineClimb.apk`](https://github.com/aicloude64-arch/HILL/releases/download/latest/CrestlineClimb.apk)
 - **Releases Page:** [Latest Release on GitHub](https://github.com/aicloude64-arch/HILL/releases/latest)
+- Open the `.apk` file on your Android device, allow **Install unknown apps** if prompted, and launch **Crestline Climb**.
+- **Built-In Update Checker:** Future APK releases automatically highlight an **Update Ready** option right on the Title Screen so installed APK players can download the latest build with one tap while keeping all saved coins, unlocks, and paint jobs.
 
-### Install on Android Phone
-1. Tap [`CrestlineClimb.apk`](https://github.com/aicloude64-arch/HILL/releases/download/latest/CrestlineClimb.apk) to download the installer.
-2. Open the downloaded `.apk` file on your phone and allow **Install unknown apps** if asked.
-3. Launch **Crestline Climb** (plays in fullscreen landscape mode).
+### 2. Windows, Mac, Linux, Chromebook & Android Browser (Installable Offline PWA)
+- Open the game web URL in **Chrome**, **Edge**, or any modern browser and tap **Install App** (or open **Install / App** in the top-right bar) to save it as a standalone desktop or mobile app.
+- Caches all game assets locally via Service Worker for **offline play** and updates automatically when new features deploy.
+
+### 3. iPhone & iPad (iOS Safari)
+1. Open the game in **Safari** and tap **Install on iOS** (or the Safari **Share** icon).
+2. Tap **Add to Home Screen** to launch fullscreen and play offline anytime.
 
 ---
 
@@ -22,19 +28,19 @@
 ![Crestline Climb Title Screen](docs/screenshots/01-title-screen.png)
 
 - Tap **Drive Now** to jump straight onto your active biome.
-- Open **Garage & Stages**, **Daily Quests**, **Daily Login**, or the **Trophy Room** directly from the title screen (badges light up green when rewards are ready to claim).
-- Adjust individual sound sliders via **Audio** or tap the **Speaker** button to mute/unmute anytime.
+- Open **Garage & Stages**, **Daily Quests**, **Daily Login**, or the **Trophy Room** directly from the title screen (badges highlight green when rewards are ready to claim).
+- Tap **Install / App** to install on desktop/iOS/Android or check APK updates, adjust sliders in **Audio**, or mute/unmute anytime.
 
 ---
 
-### 2. Touch Controls, Nitro Boost & Dynamic Snow (Arctic Peaks)
+### 2. Touch, Keyboard & Mouse Controls + Nitro Boost (Arctic Peaks)
 ![Crestline Climb Arctic Snow Gameplay and Touch Controls](docs/screenshots/04-gameplay-controls.png)
 
-Built for smooth multi-touch landscape play on phones with four tactile pedals along the bottom corners:
-- **GAS (Bottom Right):** Hold to accelerate up steep grades. While airborne, holding **GAS** pitches the nose up/back for **Backflips**.
-- **LIFT (Beside Gas):** Tap to trigger a hydraulic suspension jump over jagged crests, rocks, or bad landings (recharges automatically).
-- **NITRO (Beside Brake):** Tap or hold to fire an afterburner surge with a live cooldown gauge for extra climbing torque and jump speed. Collect glowing blue **Nitro Canisters** on the trail to top up your charge.
-- **BRAKE (Bottom Left):** Hold to slow down or reverse on steep drops. While airborne, holding **BRAKE** levels the nose down/forward for **Frontflips** and clean landings.
+Play smoothly with **multi-touch pedals** on phones/tablets or **keyboard (`D`/`Right`, `A`/`Left`, `Shift`/`N`, `Space`/`W`, `Esc`/`P`)** on laptops & desktops:
+- **GAS (`D` / `Right Arrow` / Bottom Right):** Hold to accelerate up steep grades. While airborne, holding **GAS** pitches the nose up/back for **Backflips**.
+- **LIFT (`Space` / `W` / Beside Gas):** Tap to trigger a hydraulic suspension jump over jagged crests, rocks, or bad landings (recharges automatically).
+- **NITRO (`Shift` / `N` / Beside Brake):** Tap or hold to fire an afterburner surge with a live cooldown gauge for extra climbing torque and jump speed. Collect glowing blue **Nitro Canisters** on the trail to top up your charge.
+- **BRAKE (`A` / `Left Arrow` / Bottom Left):** Hold to slow down or reverse on steep drops. While airborne, holding **BRAKE** levels the nose down/forward for **Frontflips** and clean landings.
 - **Top HUD:** Track **FUEL %** (grab red fuel cans before hitting `0%`), **Distance & Stage Best**, **Coins**, speed, and active stunt cues (**Air Control Active**, **Wheelie Balance**, **Nitro Surge**).
 
 ---
@@ -57,7 +63,18 @@ Every biome reacts dynamically with multi-layered parallax weather particles, th
 
 ---
 
-### 5. Stages — Four Distinct Biomes
+### 5. Garage — Custom Paint & Decals Studio
+![Crestline Climb Paint and Decals Customization Studio](docs/screenshots/10-paint-decals-studio.png)
+
+- Switch to the **Paint & Decals** tab inside the Garage to customize every vehicle independently with live preview rendering:
+  - **Body Paint:** Pick from 8 curated racing finishes or choose any custom hex color using the color picker.
+  - **Decal Patterns:** Choose between **Clean**, **Twin Stripe**, **Blaze Flames**, **Volt Bolt**, **Checkers**, and **Ridge Camo**.
+  - **Decal Color & Shocks/Trim:** Match decal graphics, coil-over suspension springs, wheel hubs, spoiler fins, and driver accents—all saved per vehicle and rendered directly during gameplay.
+  - **Factory Reset:** Restore any ride to its stock factory livery with one tap.
+
+---
+
+### 6. Stages — Four Distinct Biomes
 ![Crestline Climb Stages Selection](docs/screenshots/03-stages.png)
 
 Switch to the **Stages** tab to unlock all four tracks, each with unique gravity, grip, and terrain geometry:
@@ -68,7 +85,7 @@ Switch to the **Stages** tab to unlock all four tracks, each with unique gravity
 
 ---
 
-### 6. Daily Quests — Driving Challenges
+### 7. Daily Quests — Driving Challenges
 ![Crestline Climb Daily Quests](docs/screenshots/06-daily-quests.png)
 
 - Complete rotating daily challenges for **Airtime Distance**, **Clean Backflips**, **Wheelies**, **Climb Distance**, and **Fuel Can** pickups.
@@ -76,14 +93,14 @@ Switch to the **Stages** tab to unlock all four tracks, each with unique gravity
 
 ---
 
-### 7. Daily Login Streak Rewards
+### 8. Daily Login Streak Rewards
 ![Crestline Climb Daily Login Rewards](docs/screenshots/07-daily-login.png)
 
 - Claim a **7-day streak calendar** featuring escalating **coin bonuses** and **Free Vehicle Parts** (Day 2, Day 4, Day 6, and the Day 7 Mega Cache).
 
 ---
 
-### 8. Achievements Trophy Room
+### 9. Achievements Trophy Room
 ![Crestline Climb Trophy Room](docs/screenshots/08-trophy-room.png)
 
 - Track career totals for **Distance Climbed**, **Flips Landed**, and **Vehicle Upgrades Installed** across Bronze, Silver, and Gold milestones.
@@ -91,7 +108,15 @@ Switch to the **Stages** tab to unlock all four tracks, each with unique gravity
 
 ---
 
-### 9. Dedicated Audio Settings Panel
+### 10. Dedicated Audio Settings Panel
 ![Crestline Climb Audio Settings](docs/screenshots/09-audio-settings.png)
 
 - Fine-tune procedural sound effects independently with dedicated sliders and instant **Test** buttons for **Engine Roar**, **Suspension Squeaks**, and **Coin Jingles**, plus one-tap **Mute All** and **Reset**.
+
+---
+
+### 11. Cross-Platform Install & In-App Updates
+![Crestline Climb Install and Updates Hub](docs/screenshots/11-install-and-updates.png)
+
+- **Android APK Players:** Automatically checks GitHub Releases on launch and highlights **Update Ready** on the Title Screen whenever a newer APK build is published, letting users download the latest installer directly.
+- **Web, Desktop & iOS Players:** Install straight from the browser for standalone offline play and automatic Service Worker updates, or grab the Android APK anytime from the same hub.

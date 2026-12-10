@@ -88,39 +88,39 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-3 sm:px-5 sm:py-3.5 space-y-3">
+        <div className="flex-1 overflow-y-auto px-4 py-2 sm:px-5 sm:py-3 space-y-2.5">
           {/* Universal Cross-Platform Web / Desktop / iOS / Android Install Card */}
           {!isNativeApp && (
-            <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/75 p-3.5">
+            <div className="space-y-1.5 rounded-xl border border-slate-800 bg-slate-950/75 p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Laptop className="h-4 w-4 text-sky-400 shrink-0" aria-hidden="true" />
-                  <h3 className="text-sm font-bold text-white">
+                  <h3 className="text-xs sm:text-sm font-bold text-white">
                     Play on PC, iPhone &amp; Android (Offline Ready)
                   </h3>
                 </div>
               </div>
 
               {isInstalled ? (
-                <p className="text-xs sm:text-sm text-emerald-300">
+                <p className="text-xs text-emerald-300">
                   Installed as a standalone app—works offline and updates automatically whenever new features launch.
                 </p>
               ) : isInstallable ? (
-                <div className="space-y-2">
-                  <p className="text-xs sm:text-sm text-slate-300">
-                    Install Crestline Climb directly on this device (Windows, Mac, Chromebook, or Android) with full offline play and automatic updates.
+                <div className="space-y-1.5">
+                  <p className="text-xs text-slate-300">
+                    Install Crestline Climb directly on Windows, Mac, Chromebook, or Android for offline play and auto-updates.
                   </p>
                   <button
                     type="button"
                     onClick={() => void install()}
-                    className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-sky-500 px-4 py-2 text-xs sm:text-sm font-extrabold text-slate-950 transition-colors hover:bg-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 transition-colors hover:bg-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                   >
                     <MonitorDown className="h-4 w-4" aria-hidden="true" />
                     <span>Install App Now</span>
                   </button>
                 </div>
               ) : isIOS ? (
-                <div className="space-y-1.5 text-xs sm:text-sm text-slate-300">
+                <div className="space-y-1 text-xs text-slate-300">
                   <p className="flex items-center gap-1.5">
                     <Share className="h-3.5 w-3.5 shrink-0 text-sky-400" aria-hidden="true" />
                     <span>
@@ -130,7 +130,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                   </p>
                 </div>
               ) : (
-                <p className="text-xs sm:text-sm text-slate-300">
+                <p className="text-xs text-slate-300 leading-relaxed">
                   Works directly in any browser on Windows, Mac, Linux, iPhone, and Android—and caches locally for offline play. Use your browser&apos;s <strong className="text-white">Install</strong> / <strong className="text-white">Add to Home Screen</strong> option to save it as an app.
                 </p>
               )}
@@ -139,16 +139,16 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
           {/* APK Release / Update Status */}
           {isNativeApp && checking && !result ? (
-            <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/65 px-4 py-3.5 text-sm text-slate-300">
+            <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/65 px-4 py-3 text-sm text-slate-300">
               <RefreshCw className="h-5 w-5 shrink-0 animate-spin text-amber-400" aria-hidden="true" />
               <span>Checking latest release...</span>
             </div>
           ) : showApkUpdateAlert && remote ? (
-            <div className="space-y-2.5 rounded-xl border border-emerald-500/45 bg-emerald-950/30 p-3.5">
+            <div className="space-y-2 rounded-xl border border-emerald-500/45 bg-emerald-950/30 p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Download className="h-4 w-4 text-emerald-300 shrink-0" aria-hidden="true" />
-                  <h3 className="text-sm sm:text-base font-bold text-white">
+                  <h3 className="text-sm font-bold text-white">
                     New Update Ready · v{remote.version}
                   </h3>
                 </div>
@@ -158,7 +158,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 </span>
               </div>
 
-              <p className="text-xs sm:text-sm leading-relaxed text-slate-200">
+              <p className="text-xs leading-relaxed text-slate-200">
                 {remote.notes}
               </p>
 
@@ -168,7 +168,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   download="CrestlineClimb.apk"
-                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-amber-500 px-4 py-2 text-xs sm:text-sm font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
                   <span>Download Update APK</span>
@@ -178,24 +178,24 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                   href={releasePageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Release Page</span>
                 </a>
               </div>
 
-              <p className="text-xs text-slate-400">
+              <p className="text-[11px] text-slate-400">
                 Install the APK on Android—your coins, unlocks, and custom paint stay saved.
               </p>
             </div>
           ) : isNativeApp && result?.status === 'error' ? (
-            <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/65 p-3.5">
+            <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/65 p-3">
               <div className="flex items-center gap-2">
                 <WifiOff className="h-4 w-4 text-amber-400 shrink-0" aria-hidden="true" />
                 <h3 className="text-sm font-bold text-white">Offline / Release Check Unavailable</h3>
               </div>
-              <p className="text-xs sm:text-sm text-slate-300">
+              <p className="text-xs text-slate-300">
                 {result.errorMessage || 'Connect to the internet to check for newer releases.'}
               </p>
               <a
@@ -209,11 +209,11 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               </a>
             </div>
           ) : (
-            <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/65 p-3.5">
+            <div className="space-y-1.5 rounded-xl border border-slate-800 bg-slate-950/65 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                  <h3 className="text-sm font-bold text-white">
+                  <h3 className="text-xs sm:text-sm font-bold text-white">
                     {isNativeApp ? "You're Up to Date" : 'Android APK & Latest Build'}
                   </h3>
                 </div>
@@ -224,7 +224,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 )}
               </div>
 
-              <p className="text-xs sm:text-sm text-slate-300">
+              <p className="text-xs text-slate-300 leading-relaxed">
                 {isNativeApp
                   ? 'Whenever a new feature launches, an update option will highlight automatically on the title screen.'
                   : 'Web & PWA players update automatically. Android users can also download the standalone APK below.'}
