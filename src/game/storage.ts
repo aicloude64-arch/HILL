@@ -67,6 +67,7 @@ export function createDefaultSave(): SaveData {
     bestDistances: {
       countryside: 0,
       canyon: 0,
+      arctic: 0,
       moon: 0,
     },
     dailyReward: { ...DEFAULT_DAILY_REWARD },
@@ -86,7 +87,7 @@ export function loadSave(): SaveData {
     const parsed = JSON.parse(raw) as Partial<SaveData>;
 
     const validStage = (s: unknown): s is StageId =>
-      s === 'countryside' || s === 'canyon' || s === 'moon';
+      s === 'countryside' || s === 'canyon' || s === 'arctic' || s === 'moon';
     const validVehicle = (v: unknown): v is VehicleId =>
       v === 'jeep' || v === 'moto' || v === 'buggy';
 
@@ -100,10 +101,11 @@ export function loadSave(): SaveData {
     const bestDistances = {
       countryside: parsed.bestDistances?.countryside ?? 0,
       canyon: parsed.bestDistances?.canyon ?? 0,
+      arctic: parsed.bestDistances?.arctic ?? 0,
       moon: parsed.bestDistances?.moon ?? 0,
     };
     const fallbackCareerDist =
-      bestDistances.countryside + bestDistances.canyon + bestDistances.moon;
+      bestDistances.countryside + bestDistances.canyon + bestDistances.arctic + bestDistances.moon;
 
     return {
       coins: typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : fallback.coins,

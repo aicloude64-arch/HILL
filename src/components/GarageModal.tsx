@@ -54,7 +54,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
       aria-modal="true"
       aria-label="Garage and stages"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-2.5 sm:px-6 sm:py-3.5">
           <div className="flex items-center gap-3 sm:gap-6">
@@ -246,13 +246,21 @@ export const GarageModal: React.FC<GarageModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2 lg:grid-cols-4">
               {STAGE_ORDER.map((sid) => {
                 const st = STAGES[sid];
                 const unlocked = save.unlockedStages.includes(sid);
                 const selected = save.selectedStage === sid;
                 const canAfford = save.coins >= st.unlockCost;
                 const best = save.bestDistances[sid] ?? 0;
+                const weatherSummary =
+                  st.weather === 'snow'
+                    ? 'Snowfall · 0.97g'
+                    : st.weather === 'dust'
+                    ? 'Dust · 1.05g'
+                    : st.weather === 'cosmic'
+                    ? '0.4g'
+                    : '1.0g';
 
                 return (
                   <button
@@ -275,12 +283,42 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                   >
                     {/* Mini stage sky & hill swatch */}
                     <div
-                      className="relative h-24 w-full"
+                      className="relative h-20 w-full overflow-hidden"
                       style={{
                         background: `linear-gradient(180deg, ${st.skyTop} 0%, ${st.skyMid} 65%, ${st.skyBottom} 100%)`,
                       }}
                     >
-                      <svg viewBox="0 0 240 60" className="absolute bottom-0 left-0 h-12 w-full" preserveAspectRatio="none">
+                      {st.weather === 'snow' && (
+                        <svg viewBox="0 0 240 80" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+                          <circle cx="28" cy="18" r="2.2" fill="#F8FAFC" fillOpacity="0.85" />
+                          <circle cx="64" cy="34" r="1.6" fill="#E0F2FE" fillOpacity="0.7" />
+                          <circle cx="96" cy="14" r="2.5" fill="#FFFFFF" fillOpacity="0.9" />
+                          <circle cx="138" cy="28" r="1.8" fill="#F8FAFC" fillOpacity="0.75" />
+                          <circle cx="176" cy="16" r="2.1" fill="#FFFFFF" fillOpacity="0.85" />
+                          <circle cx="212" cy="36" r="1.7" fill="#E0F2FE" fillOpacity="0.75" />
+                          <circle cx="48" cy="46" r="1.5" fill="#FFFFFF" fillOpacity="0.6" />
+                          <circle cx="154" cy="44" r="1.9" fill="#FFFFFF" fillOpacity="0.65" />
+                        </svg>
+                      )}
+                      {st.weather === 'dust' && (
+                        <svg viewBox="0 0 240 80" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+                          <line x1="18" y1="24" x2="62" y2="30" stroke="#FDE68A" strokeOpacity="0.45" strokeWidth="1.6" strokeLinecap="round" />
+                          <line x1="88" y1="16" x2="146" y2="23" stroke="#FED7AA" strokeOpacity="0.4" strokeWidth="1.4" strokeLinecap="round" />
+                          <line x1="154" y1="36" x2="218" y2="44" stroke="#FDE68A" strokeOpacity="0.5" strokeWidth="1.8" strokeLinecap="round" />
+                          <line x1="36" y1="44" x2="84" y2="50" stroke="#FDBA74" strokeOpacity="0.35" strokeWidth="1.3" strokeLinecap="round" />
+                          <circle cx="112" cy="36" r="1.4" fill="#FDE68A" fillOpacity="0.65" />
+                          <circle cx="192" cy="20" r="1.3" fill="#FED7AA" fillOpacity="0.6" />
+                        </svg>
+                      )}
+                      {st.weather === 'cosmic' && (
+                        <svg viewBox="0 0 240 80" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+                          <circle cx="34" cy="18" r="1.2" fill="#E2E8F0" fillOpacity="0.75" />
+                          <circle cx="88" cy="26" r="1" fill="#CBD5E1" fillOpacity="0.65" />
+                          <circle cx="146" cy="14" r="1.4" fill="#F8FAFC" fillOpacity="0.8" />
+                          <circle cx="204" cy="28" r="1.1" fill="#E2E8F0" fillOpacity="0.7" />
+                        </svg>
+                      )}
+                      <svg viewBox="0 0 240 60" className="absolute bottom-0 left-0 h-11 w-full" preserveAspectRatio="none">
                         <path
                           d="M0 40 Q45 18 95 36 T190 28 T240 38 L240 60 L0 60 Z"
                           fill={st.soilTop}
@@ -294,7 +332,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                       </svg>
                     </div>
 
-                    <div className="flex flex-1 flex-col gap-2 p-4">
+                    <div className="flex flex-1 flex-col gap-1.5 p-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-white">{st.name}</span>
                         {selected ? (
@@ -304,12 +342,12 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                         ) : null}
                       </div>
                       <p className="text-xs leading-relaxed text-slate-400">{st.subtitle}</p>
-                      <div className="mt-auto flex items-center justify-between pt-2 text-xs text-slate-300">
-                        <span className="font-mono tabular-nums">
-                          {unlocked ? `Best ${best}m` : `Unlock · ${st.unlockCost} coins`}
+                      <div className="mt-auto flex items-center justify-between gap-2 pt-2 text-xs text-slate-300">
+                        <span className="font-mono tabular-nums whitespace-nowrap">
+                          {unlocked ? `Best ${best}m` : `Unlock · ${st.unlockCost}`}
                         </span>
-                        <span className="text-slate-400 tabular-nums">
-                          {sid === 'moon' ? '0.4g' : '1.0g'}
+                        <span className="text-slate-400 tabular-nums whitespace-nowrap">
+                          {weatherSummary}
                         </span>
                       </div>
                     </div>

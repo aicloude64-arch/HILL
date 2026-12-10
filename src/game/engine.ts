@@ -117,8 +117,18 @@ export class HillClimbEngine {
   private exhaustTimer = 0;
   private clockTime = 0;
 
-  // Starfield cache for Moon stage
+  // Starfield cache for Moon stage & dynamic weather particle pool
   private stars: Array<{ x: number; y: number; r: number; twinkle: number }> = [];
+  private weatherParticles: Array<{
+    nx: number;
+    ny: number;
+    depth: number;
+    size: number;
+    speed: number;
+    phase: number;
+    alpha: number;
+  }> = [];
+  private lastCamXWeather = 4;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -143,6 +153,21 @@ export class HillClimbEngine {
         y: (((Math.cos(i * 47.3) * 29183.1) % 1 + 1) % 1) * 0.68,
         r: 0.7 + (i % 3) * 0.55,
         twinkle: i * 0.7,
+      });
+    }
+
+    for (let i = 0; i < 110; i++) {
+      const h1 = ((Math.sin(i * 127.1 + 31.7) * 43758.5) % 1 + 1) % 1;
+      const h2 = ((Math.cos(i * 269.5 + 183.3) * 29183.1) % 1 + 1) % 1;
+      const h3 = ((Math.sin(i * 419.2 + 71.1) * 19283.7) % 1 + 1) % 1;
+      this.weatherParticles.push({
+        nx: h1,
+        ny: h2,
+        depth: 0.35 + h3 * 0.65,
+        size: 0.4 + ((i * 17) % 10) * 0.08,
+        speed: 0.78 + h3 * 0.52,
+        phase: h1 * Math.PI * 2 + i * 0.37,
+        alpha: 0.35 + h3 * 0.5,
       });
     }
 
@@ -313,6 +338,7 @@ export class HillClimbEngine {
 
     this.camX = this.x + 5;
     this.camY = this.y + 1.2;
+    this.lastCamXWeather = this.camX;
     this.camZoom = 1;
     this.shakeMag = 0;
     this.physicsAccumulator = 0;
@@ -362,6 +388,8 @@ export class HillClimbEngine {
     const airZoomOut = Math.min(0.18, heightAboveGround * 0.025);
     const targetZoom = Math.max(0.76, 1 - speedRatio * 0.11 - airZoomOut);
     this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp(-3.5 * dt));
+
+    this.updateWeather(dt);
 
     if (this.state === 'PLAYING') {
       const nitroBurning = this.nitroActiveTimer > 0 && this.fuel > 0 && !this.crashed;
@@ -568,7 +596,7 @@ export class HillClimbEngine {
             wxDroop,
             surf.height + 0.08,
             Math.round(4 + impact * 7),
-            this.stage.soilTop,
+            this.stage.id === 'arctic' ? '#E2E8F0' : this.stage.soilTop,
             1.2,
             4.5,
             0.06,
@@ -625,7 +653,7 @@ export class HillClimbEngine {
         const wheelSpeed = (gas || nitroActive) && !brake && hasFuel && isDriven ? Math.max(vTan, vTan + 3.5 * w.skidIntensity) : vTan;
         w.spinAngle -= (wheelSpeed / this.vehicle.wheelRadius) * dt;
 
-        // Dirt kickup particles
+        // Dirt / snow / sand kickup particles
         if (!isDemo && Math.abs(vTan) > 2.2 && (w.skidIntensity > 0.3 || Math.abs(vTan) > 10) && Math.random() < 0.28) {
           this.particles.spawn(
             wxDroop - surf.tx * 0.25,
@@ -634,7 +662,7 @@ export class HillClimbEngine {
             1.4 + Math.random() * 2.4,
             0.055 + Math.random() * 0.06,
             0.28 + Math.random() * 0.2,
-            this.stage.soilTop,
+            this.stage.id === 'arctic' ? '#F8FAFC' : this.stage.soilTop,
             0.85
           );
         }
@@ -1123,6 +1151,130 @@ export class HillClimbEngine {
 
     // 9. Particles & Floating Stunt Callouts
     this.particles.draw(ctx, worldToScreenX, worldToScreenY, scale);
+
+    // 10. Dynamic Biome Weather Particles (Snowfall, Desert Dust Storm, Breeze, Cosmic Glints)
+    this.drawWeather(ctx, width, height);
+  }
+
+  private updateWeather(dt: number): void {
+    const camDx = this.camX - this.lastCamXWeather;
+    this.lastCamXWeather = this.camX;
+    const weather = this.stage.weather;
+
+    const snowGust = Math.sin(this.clockTime * 0.48) * 0.065 - 0.055;
+    const dustGust = Math.max(0, Math.sin(this.clockTime * 0.72)) * 0.34;
+
+    for (const p of this.weatherParticles) {
+      let vx = 0;
+      let vy = 0;
+
+      if (weather === 'snow') {
+        const flutter = Math.sin(this.clockTime * 2.2 + p.phase) * 0.045;
+        vx = (snowGust + flutter) * p.speed - camDx * 0.011 * p.depth;
+        vy = (0.14 + p.depth * 0.17) * p.speed;
+      } else if (weather === 'dust') {
+        const swirl = Math.sin(this.clockTime * 3.4 + p.phase) * 0.055;
+        vx = -(0.28 + p.depth * 0.45 + dustGust) * p.speed - camDx * 0.015 * p.depth;
+        vy = (0.025 * p.depth + swirl) * p.speed;
+      } else if (weather === 'breeze') {
+        vx = -(0.032 + p.depth * 0.04) * p.speed - camDx * 0.008 * p.depth;
+        vy = (0.014 + Math.sin(this.clockTime * 1.5 + p.phase) * 0.022) * p.speed;
+      } else {
+        vx = -0.015 * p.depth * p.speed - camDx * 0.006 * p.depth;
+        vy = Math.cos(this.clockTime * 0.9 + p.phase) * 0.012;
+      }
+
+      p.nx = (((p.nx + vx * dt) % 1) + 1) % 1;
+      p.ny = (((p.ny + vy * dt) % 1) + 1) % 1;
+    }
+  }
+
+  private drawWeather(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    const weather = this.stage.weather;
+    ctx.save();
+
+    if (weather === 'snow') {
+      // Subtle icy atmospheric haze near lower screen
+      const frostMist = ctx.createLinearGradient(0, height * 0.55, 0, height);
+      frostMist.addColorStop(0, 'rgba(224, 242, 254, 0)');
+      frostMist.addColorStop(1, 'rgba(224, 242, 254, 0.11)');
+      ctx.fillStyle = frostMist;
+      ctx.fillRect(0, height * 0.55, width, height * 0.45);
+
+      for (let i = 0; i < this.weatherParticles.length; i++) {
+        const p = this.weatherParticles[i];
+        const sx = p.nx * width;
+        const sy = p.ny * height;
+        const radius = (1.2 + p.size * 2.3) * (0.65 + p.depth * 0.55);
+
+        ctx.globalAlpha = Math.min(0.92, p.alpha * (0.65 + p.depth * 0.4));
+        ctx.fillStyle = i % 4 === 0 ? '#BAE6FD' : '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (weather === 'dust') {
+      // Warm sweeping desert sand haze along lower terrain horizon
+      const sandHaze = ctx.createLinearGradient(0, height * 0.45, 0, height);
+      sandHaze.addColorStop(0, 'rgba(251, 146, 60, 0)');
+      sandHaze.addColorStop(1, 'rgba(245, 158, 11, 0.14)');
+      ctx.fillStyle = sandHaze;
+      ctx.fillRect(0, height * 0.45, width, height * 0.55);
+
+      const gustStrength = 1 + Math.max(0, Math.sin(this.clockTime * 0.72)) * 0.85;
+      for (let i = 0; i < this.weatherParticles.length; i++) {
+        const p = this.weatherParticles[i];
+        const sx = p.nx * width;
+        const sy = p.ny * height;
+
+        if (i % 3 === 0) {
+          // Wind-whipped dust streak
+          const streakLen = (14 + p.depth * 26) * gustStrength;
+          ctx.globalAlpha = Math.min(0.45, p.alpha * 0.52);
+          ctx.strokeStyle = i % 6 === 0 ? '#FDE68A' : '#FDBA74';
+          ctx.lineWidth = 1 + p.depth * 1.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + streakLen, sy - streakLen * 0.11);
+          ctx.stroke();
+        } else {
+          // Blowing sand grit particle
+          const radius = 1 + p.size * 1.7 * p.depth;
+          ctx.globalAlpha = Math.min(0.75, p.alpha * 0.72);
+          ctx.fillStyle = i % 2 === 0 ? '#FDE68A' : '#FDBA74';
+          ctx.beginPath();
+          ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (weather === 'breeze') {
+      // Subtle floating sunlit meadow motes
+      for (let i = 0; i < 42; i++) {
+        const p = this.weatherParticles[i];
+        const sx = p.nx * width;
+        const sy = p.ny * height;
+        ctx.globalAlpha = p.alpha * 0.42;
+        ctx.fillStyle = '#FEF9C3';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1 + p.size * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Subtle cosmic dust shimmer in Lunar Basin
+      for (let i = 0; i < 48; i++) {
+        const p = this.weatherParticles[i];
+        const sx = p.nx * width;
+        const sy = p.ny * height;
+        ctx.globalAlpha = p.alpha * 0.4;
+        ctx.fillStyle = '#CBD5E1';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 0.9 + p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
   }
 
   private drawClouds(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -1184,7 +1336,7 @@ export class HillClimbEngine {
     ctx.translate(sx, sy);
 
     if (prop.kind === 'tree') {
-      // Pine tree
+      // Pine tree (with frosted snow caps in Arctic)
       ctx.fillStyle = '#5C3A21';
       ctx.fillRect(-s * 0.14, -s * 0.7, s * 0.28, s * 0.8);
       ctx.fillStyle = this.stage.accentPropColor;
@@ -1194,13 +1346,23 @@ export class HillClimbEngine {
       ctx.lineTo(s * 0.85, -s * 0.65);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#3B7A3E';
+      ctx.fillStyle = this.stage.id === 'arctic' ? '#0F766E' : '#3B7A3E';
       ctx.beginPath();
       ctx.moveTo(0, -s * 3.1);
       ctx.lineTo(-s * 0.65, -s * 1.45);
       ctx.lineTo(s * 0.65, -s * 1.45);
       ctx.closePath();
       ctx.fill();
+
+      if (this.stage.id === 'arctic') {
+        ctx.fillStyle = '#F8FAFC';
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 3.12);
+        ctx.lineTo(-s * 0.34, -s * 2.25);
+        ctx.lineTo(s * 0.34, -s * 2.25);
+        ctx.closePath();
+        ctx.fill();
+      }
     } else if (prop.kind === 'cactus') {
       ctx.fillStyle = this.stage.accentPropColor;
       ctx.strokeStyle = '#1F3A26';
@@ -1232,8 +1394,13 @@ export class HillClimbEngine {
       ctx.ellipse(0, s * 0.08, s * 0.9, s * 0.22, 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Rock
-      ctx.fillStyle = this.stage.id === 'canyon' ? '#9C4B32' : '#64748B';
+      // Rock / Ice boulder
+      ctx.fillStyle =
+        this.stage.id === 'canyon'
+          ? '#9C4B32'
+          : this.stage.id === 'arctic'
+          ? '#7DD3FC'
+          : '#64748B';
       ctx.beginPath();
       ctx.moveTo(-s * 0.55, s * 0.1);
       ctx.lineTo(-s * 0.35, -s * 0.45);
@@ -1241,6 +1408,17 @@ export class HillClimbEngine {
       ctx.lineTo(s * 0.55, s * 0.1);
       ctx.closePath();
       ctx.fill();
+
+      if (this.stage.id === 'arctic') {
+        ctx.fillStyle = '#F8FAFC';
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.35, -s * 0.45);
+        ctx.lineTo(s * 0.15, -s * 0.52);
+        ctx.lineTo(s * 0.24, -s * 0.26);
+        ctx.lineTo(-s * 0.28, -s * 0.24);
+        ctx.closePath();
+        ctx.fill();
+      }
     }
     ctx.restore();
   }

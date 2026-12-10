@@ -47,12 +47,12 @@ export class TerrainSystem {
 
   constructor(stageId: StageId) {
     this.stage = STAGES[stageId];
-    this.seed = stageId === 'countryside' ? 101 : stageId === 'canyon' ? 307 : 709;
+    this.seed = stageId === 'countryside' ? 101 : stageId === 'canyon' ? 307 : stageId === 'arctic' ? 503 : 709;
   }
 
   public reset(stageId: StageId): void {
     this.stage = STAGES[stageId];
-    this.seed = stageId === 'countryside' ? 101 : stageId === 'canyon' ? 307 : 709;
+    this.seed = stageId === 'countryside' ? 101 : stageId === 'canyon' ? 307 : stageId === 'arctic' ? 503 : 709;
     this.pickups.clear();
     this.props.clear();
     this.nextPickupId = 1;
@@ -228,6 +228,8 @@ export class TerrainSystem {
         kind = kindRoll < 0.48 ? 'tree' : kindRoll < 0.8 ? 'bush' : 'rock';
       } else if (this.stage.id === 'canyon') {
         kind = kindRoll < 0.5 ? 'cactus' : 'rock';
+      } else if (this.stage.id === 'arctic') {
+        kind = kindRoll < 0.54 ? 'tree' : 'rock';
       } else {
         kind = kindRoll < 0.55 ? 'crater' : 'rock';
       }

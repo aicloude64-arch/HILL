@@ -1,6 +1,8 @@
 export type GameState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
 
-export type StageId = 'countryside' | 'canyon' | 'moon';
+export type StageId = 'countryside' | 'canyon' | 'arctic' | 'moon';
+
+export type WeatherKind = 'breeze' | 'dust' | 'snow' | 'cosmic';
 
 export type VehicleId = 'jeep' | 'moto' | 'buggy';
 
@@ -156,6 +158,7 @@ export interface StageSpec {
   soilDeep: string;
   accentPropColor: string;
   hasStars: boolean;
+  weather: WeatherKind;
   hillAmpBase: number;
   hillAmpMax: number;
   roughness: number;
