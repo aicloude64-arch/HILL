@@ -1,16 +1,32 @@
 import React from 'react';
-import { Coins, Gauge, RotateCcw, Volume2, VolumeX, Wrench, X } from 'lucide-react';
+import {
+  Coins,
+  Gauge,
+  Ghost,
+  Music,
+  RotateCcw,
+  Smartphone,
+  Volume2,
+  VolumeX,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { AudioSettings } from '../game/types';
 
 interface AudioSettingsModalProps {
   settings: AudioSettings;
   muted: boolean;
+  hapticsEnabled: boolean;
+  ghostEnabled: boolean;
   onChange: (next: AudioSettings) => void;
   onToggleMute: () => void;
+  onToggleHaptics: () => void;
+  onToggleGhost: () => void;
   onReset: () => void;
   onPreviewEngine: () => void;
   onPreviewSuspension: () => void;
   onPreviewCoin: () => void;
+  onPreviewMusic: () => void;
   onClose: () => void;
 }
 
@@ -38,7 +54,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
   const pct = Math.round(value * 100);
 
   return (
-    <div className="flex flex-col gap-1 rounded-xl border border-slate-800 bg-slate-950/65 px-3.5 py-1.5 sm:px-4 sm:py-2">
+    <div className="flex flex-col gap-0.5 rounded-xl border border-slate-800 bg-slate-950/65 px-3 py-1.5 sm:px-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-amber-400 shrink-0" aria-hidden="true">
@@ -52,7 +68,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <span className="w-10 text-right font-mono text-xs sm:text-sm font-bold text-amber-300 tabular-nums">
             {pct}%
           </span>
@@ -76,7 +92,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
         value={pct}
         onChange={(e) => onChange(Number(e.target.value) / 100)}
         aria-label={`${label} volume`}
-        className="h-4 w-full cursor-pointer accent-amber-500"
+        className="h-3.5 w-full cursor-pointer accent-amber-500"
       />
     </div>
   );
@@ -85,12 +101,17 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
 export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
   settings,
   muted,
+  hapticsEnabled,
+  ghostEnabled,
   onChange,
   onToggleMute,
+  onToggleHaptics,
+  onToggleGhost,
   onReset,
   onPreviewEngine,
   onPreviewSuspension,
   onPreviewCoin,
+  onPreviewMusic,
   onClose,
 }) => {
   return (
@@ -104,14 +125,14 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="Audio settings"
+      aria-label="Audio and drive settings"
     >
       <div className="flex max-h-[95dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-1.5 sm:px-5 sm:py-2.5">
           <div className="flex items-baseline gap-2.5 min-w-0">
             <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
-              Audio Settings
+              Audio & Feel
             </h2>
             <span className={`text-xs font-semibold whitespace-nowrap ${muted ? 'text-red-400' : 'text-emerald-300'}`}>
               {muted ? 'Muted' : 'Active'}
@@ -142,8 +163,18 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
           </div>
         </div>
 
-        {/* Sliders */}
-        <div className="flex-1 overflow-y-auto px-4 py-1.5 sm:px-5 sm:py-2.5 space-y-1.5 sm:space-y-2">
+        {/* Sliders & Toggles */}
+        <div className="flex-1 overflow-y-auto px-4 py-1.5 sm:px-5 sm:py-2.5 space-y-1.5">
+          <ChannelRow
+            id="audio-music-slider"
+            label="Music Groove"
+            description="Driving synth soundtrack"
+            value={settings.musicVolume}
+            muted={muted}
+            icon={<Music className="h-4 w-4" />}
+            onChange={(musicVolume) => onChange({ ...settings, musicVolume })}
+            onPreview={onPreviewMusic}
+          />
           <ChannelRow
             id="audio-engine-slider"
             label="Engine Roar"
@@ -174,6 +205,40 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
             onChange={(coinVolume) => onChange({ ...settings, coinVolume })}
             onPreview={onPreviewCoin}
           />
+
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onToggleHaptics}
+              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                hapticsEnabled
+                  ? 'border-emerald-500/70 bg-emerald-950/50 text-emerald-200'
+                  : 'border-slate-800 bg-slate-950/70 text-slate-400'
+              }`}
+            >
+              <span className="flex items-center gap-1.5">
+                <Smartphone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Haptics</span>
+              </span>
+              <span>{hapticsEnabled ? 'On' : 'Off'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleGhost}
+              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                ghostEnabled
+                  ? 'border-sky-500/70 bg-sky-950/50 text-sky-200'
+                  : 'border-slate-800 bg-slate-950/70 text-slate-400'
+              }`}
+            >
+              <span className="flex items-center gap-1.5">
+                <Ghost className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Ghost Racer</span>
+              </span>
+              <span>{ghostEnabled ? 'On' : 'Off'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Footer */}

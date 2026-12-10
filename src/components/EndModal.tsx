@@ -1,5 +1,5 @@
 import React from 'react';
-import { SlidersHorizontal, Trophy } from 'lucide-react';
+import { Globe, SlidersHorizontal, Trophy } from 'lucide-react';
 import { STAGES, VEHICLES } from '../game/catalog';
 import { AchievementSpec, DailyQuestSpec, GameState, RunSummary, StageId, VehicleId } from '../game/types';
 
@@ -18,6 +18,7 @@ interface EndModalProps {
   onOpenGarage: () => void;
   onOpenQuests: () => void;
   onOpenTrophies: () => void;
+  onOpenLeaderboard: () => void;
   onOpenAudio: () => void;
   onBackToTitle: () => void;
 }
@@ -37,6 +38,7 @@ export const EndModal: React.FC<EndModalProps> = ({
   onOpenGarage,
   onOpenQuests,
   onOpenTrophies,
+  onOpenLeaderboard,
   onOpenAudio,
   onBackToTitle,
 }) => {
@@ -62,7 +64,6 @@ export const EndModal: React.FC<EndModalProps> = ({
       >
         {isGameOver ? (
           <div className="grid grid-cols-1 gap-4 min-[540px]:grid-cols-[1.25fr_0.9fr] min-[540px]:items-center min-[540px]:gap-6">
-            {/* Left column: Result & Breakdown */}
             <div>
               <div className="flex items-baseline justify-between gap-3">
                 <div>
@@ -80,7 +81,6 @@ export const EndModal: React.FC<EndModalProps> = ({
                 )}
               </div>
 
-              {/* Distance Hero Metric */}
               <div className="mt-3 flex items-baseline justify-between border-y border-slate-800 py-2.5">
                 <div>
                   <div className="text-[11px] font-medium text-slate-400">Distance Reached</div>
@@ -96,14 +96,16 @@ export const EndModal: React.FC<EndModalProps> = ({
                 </div>
               </div>
 
-              {/* Earnings Breakdown */}
               <div className="mt-2.5 space-y-1.5 text-xs sm:text-sm">
                 <div className="flex items-center justify-between text-slate-300">
                   <span>Coins Collected</span>
                   <span className="font-mono tabular-nums">+{summary.pickupCoins.toLocaleString()}</span>
                 </div>
                 <div className="flex items-center justify-between text-slate-300">
-                  <span>Stunt Bonus ({summary.flips} Flips · {summary.airtimeDistance}m Air)</span>
+                  <span>
+                    Stunts ({summary.flips} Flips · {summary.airtimeDistance}m Air
+                    {summary.maxCombo > 1 ? ` · Max ${summary.maxCombo}x` : ''})
+                  </span>
                   <span className="font-mono tabular-nums">+{summary.stuntCoins.toLocaleString()}</span>
                 </div>
                 <div className="flex items-center justify-between text-slate-300">
@@ -127,7 +129,6 @@ export const EndModal: React.FC<EndModalProps> = ({
               </div>
             </div>
 
-            {/* Right column: Primary & Secondary Actions */}
             <div className="flex flex-col gap-2">
               <button
                 type="button"
@@ -154,6 +155,14 @@ export const EndModal: React.FC<EndModalProps> = ({
                   Trophy Room · {readyTrophiesCount} Ready
                 </button>
               )}
+              <button
+                type="button"
+                onClick={onOpenLeaderboard}
+                className="flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-500/50 bg-sky-950/50 px-4 py-2 text-sm font-semibold text-sky-200 transition-colors hover:bg-sky-900/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              >
+                <Globe className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                <span>World Leaderboard</span>
+              </button>
               <button
                 type="button"
                 onClick={onOpenGarage}

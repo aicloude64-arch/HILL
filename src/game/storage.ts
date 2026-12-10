@@ -47,6 +47,7 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   engineVolume: 0.8,
   suspensionVolume: 0.8,
   coinVolume: 0.85,
+  musicVolume: 0.55,
 };
 
 function clampUnit(value: unknown, fallback: number): number {
@@ -68,7 +69,7 @@ function sanitizeHexColor(value: unknown, fallback: string): string {
   return /^#[0-9a-fA-F]{6}$/.test(value.trim()) ? value.trim().toUpperCase() : fallback;
 }
 
-function sanitizeCustomization(
+export function sanitizeCustomization(
   raw: Partial<VehicleCustomization> | undefined,
   fallback: VehicleCustomization
 ): VehicleCustomization {
@@ -78,6 +79,21 @@ function sanitizeCustomization(
     decal: raw?.decal && VALID_DECALS.has(raw.decal) ? raw.decal : fallback.decal,
     decalColor: sanitizeHexColor(raw?.decalColor, fallback.decalColor),
   };
+}
+
+export function isValidStageId(s: unknown): s is StageId {
+  return (
+    s === 'countryside' ||
+    s === 'canyon' ||
+    s === 'arctic' ||
+    s === 'moon' ||
+    s === 'jungle' ||
+    s === 'volcano'
+  );
+}
+
+export function isValidVehicleId(v: unknown): v is VehicleId {
+  return v === 'jeep' || v === 'moto' || v === 'buggy' || v === 'monster' || v === 'tank';
 }
 
 export function createDefaultSave(): SaveData {
@@ -92,17 +108,23 @@ export function createDefaultSave(): SaveData {
       jeep: { ...DEFAULT_UPGRADES },
       moto: { ...DEFAULT_UPGRADES },
       buggy: { ...DEFAULT_UPGRADES },
+      monster: { ...DEFAULT_UPGRADES },
+      tank: { ...DEFAULT_UPGRADES },
     },
     customizations: {
       jeep: { ...DEFAULT_CUSTOMIZATIONS.jeep },
       moto: { ...DEFAULT_CUSTOMIZATIONS.moto },
       buggy: { ...DEFAULT_CUSTOMIZATIONS.buggy },
+      monster: { ...DEFAULT_CUSTOMIZATIONS.monster },
+      tank: { ...DEFAULT_CUSTOMIZATIONS.tank },
     },
     bestDistances: {
       countryside: 0,
       canyon: 0,
       arctic: 0,
       moon: 0,
+      jungle: 0,
+      volcano: 0,
     },
     dailyReward: { ...DEFAULT_DAILY_REWARD },
     dailyQuests: { ...DEFAULT_DAILY_QUESTS },
@@ -110,6 +132,8 @@ export function createDefaultSave(): SaveData {
     achievements: { claimedIds: [] },
     audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
     muted: false,
+    hapticsEnabled: true,
+    ghostEnabled: true,
   };
 }
 
@@ -120,11 +144,6 @@ export function loadSave(): SaveData {
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<SaveData>;
 
-    const validStage = (s: unknown): s is StageId =>
-      s === 'countryside' || s === 'canyon' || s === 'arctic' || s === 'moon';
-    const validVehicle = (v: unknown): v is VehicleId =>
-      v === 'jeep' || v === 'moto' || v === 'buggy';
-
     const rawDaily = parsed.dailyReward;
     const rawQuests = parsed.dailyQuests;
     const validDateKey = (v: unknown): v is string =>
@@ -132,35 +151,56 @@ export function loadSave(): SaveData {
 
     const rawCareer = parsed.careerStats;
     const rawAchievements = parsed.achievements;
-    const bestDistances = {
+    const bestDistances: Record<StageId, number> = {
       countryside: parsed.bestDistances?.countryside ?? 0,
       canyon: parsed.bestDistances?.canyon ?? 0,
       arctic: parsed.bestDistances?.arctic ?? 0,
       moon: parsed.bestDistances?.moon ?? 0,
+      jungle: parsed.bestDistances?.jungle ?? 0,
+      volcano: parsed.bestDistances?.volcano ?? 0,
     };
     const fallbackCareerDist =
-      bestDistances.countryside + bestDistances.canyon + bestDistances.arctic + bestDistances.moon;
+      bestDistances.countryside +
+      bestDistances.canyon +
+      bestDistances.arctic +
+      bestDistances.moon +
+      bestDistances.jungle +
+      bestDistances.volcano;
 
     return {
-      coins: typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : fallback.coins,
-      freeParts: typeof parsed.freeParts === 'number' && Number.isFinite(parsed.freeParts) ? Math.max(0, Math.floor(parsed.freeParts)) : fallback.freeParts,
-      selectedStage: validStage(parsed.selectedStage) ? parsed.selectedStage : fallback.selectedStage,
-      selectedVehicle: validVehicle(parsed.selectedVehicle) ? parsed.selectedVehicle : fallback.selectedVehicle,
+      coins:
+        typeof parsed.coins === 'number' && Number.isFinite(parsed.coins)
+          ? Math.max(0, Math.floor(parsed.coins))
+          : fallback.coins,
+      freeParts:
+        typeof parsed.freeParts === 'number' && Number.isFinite(parsed.freeParts)
+          ? Math.max(0, Math.floor(parsed.freeParts))
+          : fallback.freeParts,
+      selectedStage: isValidStageId(parsed.selectedStage)
+        ? parsed.selectedStage
+        : fallback.selectedStage,
+      selectedVehicle: isValidVehicleId(parsed.selectedVehicle)
+        ? parsed.selectedVehicle
+        : fallback.selectedVehicle,
       unlockedStages: Array.isArray(parsed.unlockedStages)
-        ? (parsed.unlockedStages.filter(validStage) as StageId[])
+        ? Array.from(new Set(['countryside' as StageId, ...parsed.unlockedStages.filter(isValidStageId)]))
         : fallback.unlockedStages,
       unlockedVehicles: Array.isArray(parsed.unlockedVehicles)
-        ? (parsed.unlockedVehicles.filter(validVehicle) as VehicleId[])
+        ? Array.from(new Set(['jeep' as VehicleId, ...parsed.unlockedVehicles.filter(isValidVehicleId)]))
         : fallback.unlockedVehicles,
       upgrades: {
         jeep: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.jeep ?? {}) },
         moto: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.moto ?? {}) },
         buggy: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.buggy ?? {}) },
+        monster: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.monster ?? {}) },
+        tank: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.tank ?? {}) },
       },
       customizations: {
         jeep: sanitizeCustomization(parsed.customizations?.jeep, DEFAULT_CUSTOMIZATIONS.jeep),
         moto: sanitizeCustomization(parsed.customizations?.moto, DEFAULT_CUSTOMIZATIONS.moto),
         buggy: sanitizeCustomization(parsed.customizations?.buggy, DEFAULT_CUSTOMIZATIONS.buggy),
+        monster: sanitizeCustomization(parsed.customizations?.monster, DEFAULT_CUSTOMIZATIONS.monster),
+        tank: sanitizeCustomization(parsed.customizations?.tank, DEFAULT_CUSTOMIZATIONS.tank),
       },
       bestDistances,
       dailyReward: {
@@ -215,8 +255,11 @@ export function loadSave(): SaveData {
         engineVolume: clampUnit(parsed.audioSettings?.engineVolume, fallback.audioSettings.engineVolume),
         suspensionVolume: clampUnit(parsed.audioSettings?.suspensionVolume, fallback.audioSettings.suspensionVolume),
         coinVolume: clampUnit(parsed.audioSettings?.coinVolume, fallback.audioSettings.coinVolume),
+        musicVolume: clampUnit(parsed.audioSettings?.musicVolume, fallback.audioSettings.musicVolume),
       },
       muted: Boolean(parsed.muted),
+      hapticsEnabled: parsed.hapticsEnabled === undefined ? true : Boolean(parsed.hapticsEnabled),
+      ghostEnabled: parsed.ghostEnabled === undefined ? true : Boolean(parsed.ghostEnabled),
     };
   } catch {
     return fallback;

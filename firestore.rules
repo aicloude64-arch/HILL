@@ -1,0 +1,142 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isAuthenticated() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        !id.matches('.*[/\\\\].*') &&
+        id != '.' &&
+        id != '..';
+    }
+
+    function isValidStage(stageId) {
+      return stageId in ['countryside', 'canyon', 'arctic', 'moon', 'volcano', 'jungle'];
+    }
+
+    function isValidVehicle(vehicleId) {
+      return vehicleId in ['jeep', 'moto', 'buggy', 'monster', 'tank'];
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidUserSave(userId, data) {
+      return isValidId(userId) &&
+        data.keys().hasAll([
+          'uid',
+          'coins',
+          'freeParts',
+          'selectedVehicle',
+          'selectedStage',
+          'unlockedVehicles',
+          'unlockedStages',
+          'upgrades',
+          'customizations',
+          'bestDistances',
+          'careerStats',
+          'claimedAchievementIds',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'coins',
+          'freeParts',
+          'selectedVehicle',
+          'selectedStage',
+          'unlockedVehicles',
+          'unlockedStages',
+          'upgrades',
+          'customizations',
+          'bestDistances',
+          'careerStats',
+          'claimedAchievementIds',
+          'hapticsEnabled',
+          'ghostEnabled',
+          'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isValidNumberRange(data.coins, 0, 100000000) &&
+        isValidNumberRange(data.freeParts, 0, 10000) &&
+        isValidVehicle(data.selectedVehicle) &&
+        isValidStage(data.selectedStage) &&
+        data.unlockedVehicles is list &&
+        data.unlockedVehicles.size() >= 1 &&
+        data.unlockedVehicles.size() <= 10 &&
+        data.unlockedStages is list &&
+        data.unlockedStages.size() >= 1 &&
+        data.unlockedStages.size() <= 10 &&
+        data.upgrades is map &&
+        data.upgrades.keys().size() <= 10 &&
+        data.customizations is map &&
+        data.customizations.keys().size() <= 10 &&
+        data.bestDistances is map &&
+        data.bestDistances.keys().size() <= 10 &&
+        data.careerStats is map &&
+        data.careerStats.keys().hasAll(['totalDistance', 'totalFlips']) &&
+        data.careerStats.keys().hasOnly(['totalDistance', 'totalFlips']) &&
+        isValidNumberRange(data.careerStats.totalDistance, 0, 100000000) &&
+        isValidNumberRange(data.careerStats.totalFlips, 0, 10000000) &&
+        data.claimedAchievementIds is list &&
+        data.claimedAchievementIds.size() <= 32 &&
+        (!('hapticsEnabled' in data) || data.hapticsEnabled is bool) &&
+        (!('ghostEnabled' in data) || data.ghostEnabled is bool) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidLeaderboardEntry(entryId, data) {
+      return isValidId(entryId) &&
+        data.keys().hasAll(['uid', 'displayName', 'stageId', 'vehicleId', 'distance', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'stageId', 'vehicleId', 'distance', 'updatedAt']) &&
+        data.uid == request.auth.uid &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 40 &&
+        isValidStage(data.stageId) &&
+        isValidVehicle(data.vehicleId) &&
+        entryId == data.stageId + '_' + request.auth.uid &&
+        isValidNumberRange(data.distance, 0, 500000) &&
+        data.updatedAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUserSave(userId, request.resource.data);
+      allow update: if isOwner(userId) &&
+        isValidUserSave(userId, request.resource.data) &&
+        request.resource.data.uid == resource.data.uid;
+      allow delete: if false;
+    }
+
+    match /leaderboard/{entryId} {
+      // Intentionally public: stores only public stage record scores & driver display names (no PII).
+      allow read: if true;
+      allow create: if isVerifiedUser() && isValidLeaderboardEntry(entryId, request.resource.data);
+      allow update: if isVerifiedUser() &&
+        isValidLeaderboardEntry(entryId, request.resource.data) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.stageId == resource.data.stageId &&
+        request.resource.data.distance >= resource.data.distance;
+      allow delete: if isVerifiedUser() && resource.data.uid == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

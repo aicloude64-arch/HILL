@@ -6,16 +6,17 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const rootDir = import.meta.dirname;
   const pkg = JSON.parse(
-    fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')
+    fs.readFileSync(path.resolve(rootDir, 'package.json'), 'utf-8')
   ) as { version?: string };
-  const appVersion = process.env.VITE_APP_VERSION || pkg.version || '1.1.0';
-  const appBuild = Number(process.env.VITE_APP_BUILD || 2);
+  const appVersion = process.env.VITE_APP_VERSION || pkg.version || '1.2.0';
+  const appBuild = Number(process.env.VITE_APP_BUILD || 3);
 
   return {
     define: {
       __APP_VERSION__: JSON.stringify(appVersion),
-      __APP_BUILD__: Number.isFinite(appBuild) ? appBuild : 2,
+      __APP_BUILD__: Number.isFinite(appBuild) ? appBuild : 3,
     },
     plugins: [
       react(),
@@ -63,6 +64,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [
             {
@@ -110,8 +112,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -121,7 +123,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(rootDir, '.'),
       },
     },
     server: {

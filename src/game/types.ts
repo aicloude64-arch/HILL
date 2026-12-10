@@ -1,10 +1,10 @@
 export type GameState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
 
-export type StageId = 'countryside' | 'canyon' | 'arctic' | 'moon';
+export type StageId = 'countryside' | 'canyon' | 'arctic' | 'moon' | 'jungle' | 'volcano';
 
-export type WeatherKind = 'breeze' | 'dust' | 'snow' | 'cosmic';
+export type WeatherKind = 'breeze' | 'dust' | 'snow' | 'cosmic' | 'rain' | 'embers';
 
-export type VehicleId = 'jeep' | 'moto' | 'buggy';
+export type VehicleId = 'jeep' | 'moto' | 'buggy' | 'monster' | 'tank';
 
 export type VehicleDecalId = 'none' | 'stripe' | 'flames' | 'lightning' | 'checkered' | 'camo';
 
@@ -97,6 +97,7 @@ export interface AudioSettings {
   engineVolume: number;
   suspensionVolume: number;
   coinVolume: number;
+  musicVolume: number;
 }
 
 export interface SaveData {
@@ -115,6 +116,8 @@ export interface SaveData {
   achievements: AchievementsState;
   audioSettings: AudioSettings;
   muted: boolean;
+  hapticsEnabled: boolean;
+  ghostEnabled: boolean;
 }
 
 export interface VehicleSpec {
@@ -137,6 +140,7 @@ export interface VehicleSpec {
   maxSpeed: number;
   airPitchTorque: number;
   gripMultiplier: number;
+  mudResistance: number;
   fuelCapacity: number;
   fuelDrainRate: number;
   headOffsetX: number;
@@ -174,6 +178,21 @@ export interface StageSpec {
   roughness: number;
 }
 
+export interface GhostSample {
+  x: number;
+  y: number;
+  a: number;
+}
+
+export interface GhostRecording {
+  stageId: StageId;
+  vehicleId: VehicleId;
+  distance: number;
+  recordedAt: number;
+  sampleInterval: number;
+  samples: GhostSample[];
+}
+
 export interface HudSnapshot {
   distance: number;
   bestDistance: number;
@@ -197,6 +216,14 @@ export interface HudSnapshot {
   nitroCharge: number;
   nitroBoostRatio: number;
   nitroCooldownSeconds: number;
+  comboMultiplier: number;
+  comboTimerRatio: number;
+  magnetSeconds: number;
+  hasShield: boolean;
+  inMud: boolean;
+  headlightsOn: boolean;
+  timeOfDayLabel: string;
+  ghostDeltaMeters: number | null;
 }
 
 export type CrashReason = 'NECK_FLIP' | 'OUT_OF_FUEL';
@@ -218,6 +245,7 @@ export interface RunSummary {
   airtimeDistance: number;
   wheelies: number;
   fuelCans: number;
+  maxCombo: number;
   reason: CrashReason;
 }
 

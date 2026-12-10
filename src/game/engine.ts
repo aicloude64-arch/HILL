@@ -1,10 +1,19 @@
 import { SoundEngine } from './audio';
 import { DEFAULT_CUSTOMIZATIONS, STAGES, VEHICLES } from './catalog';
+import {
+  GHOST_SAMPLE_INTERVAL,
+  loadGhost,
+  saveGhostIfBest,
+  sampleGhostAtTime,
+} from './ghost';
+import { triggerHaptic } from './haptics';
 import { ParticleSystem } from './particles';
-import { PickupItem, TerrainProp, TerrainSystem } from './terrain';
+import { PickupItem, TerrainObstacle, TerrainProp, TerrainSystem } from './terrain';
 import {
   CrashReason,
   GameState,
+  GhostRecording,
+  GhostSample,
   HudSnapshot,
   RunSummary,
   StageId,
@@ -29,6 +38,23 @@ export interface EngineCallbacks {
   onGameOver: (summary: RunSummary) => void;
 }
 
+function lerpChannel(a: number, b: number, t: number): number {
+  return Math.round(a + (b - a) * t);
+}
+
+function parseHex(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const n = parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function lerpHex(hexA: string, hexB: string, t: number): string {
+  const clamped = Math.max(0, Math.min(1, t));
+  const [r1, g1, b1] = parseHex(hexA);
+  const [r2, g2, b2] = parseHex(hexB);
+  return `rgb(${lerpChannel(r1, r2, clamped)}, ${lerpChannel(g1, g2, clamped)}, ${lerpChannel(b1, b2, clamped)})`;
+}
+
 export class HillClimbEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -47,6 +73,8 @@ export class HillClimbEngine {
   private customization: VehicleCustomization = { ...DEFAULT_CUSTOMIZATIONS.jeep };
   private bestDistance = 0;
   private totalBankCoins = 0;
+  private hapticsEnabled = true;
+  private ghostEnabled = true;
 
   // Physics state (world meters, +Y up)
   private x = 4;
@@ -61,6 +89,7 @@ export class HillClimbEngine {
   ];
 
   // Run counters
+  private runTime = 0;
   private fuel = 100;
   private maxFuel = 100;
   private maxDistance = 0;
@@ -76,11 +105,28 @@ export class HillClimbEngine {
   private fuelCansCount = 0;
   private nextMilestone = 100;
 
-  // Stunt tracking
+  // Stunt & Combo Multiplier tracking
   private airTime = 0;
   private airAngleAccum = 0;
   private wheelieTime = 0;
   private wheelieTickTimer = 0;
+  private comboStep = 0; // 0 => x1, 1 => x2, 2 => x3, 3 => x4
+  private comboTimer = 0;
+  private readonly comboDuration = 5.5;
+  private maxComboReached = 1;
+
+  // Power-ups & Obstacles
+  private magnetTimer = 0;
+  private readonly magnetMaxDuration = 9.0;
+  private hasShield = false;
+  private shieldGraceTimer = 0;
+  private inMud = false;
+
+  // Ghost recording & playback
+  private activeGhost: GhostRecording | null = null;
+  private ghostSamples: GhostSample[] = [];
+  private ghostSampleTimer = 0;
+  private ghostDeltaMeters: number | null = null;
 
   // Crash / end state timers
   private crashed = false;
@@ -119,7 +165,7 @@ export class HillClimbEngine {
   private exhaustTimer = 0;
   private clockTime = 0;
 
-  // Starfield cache for Moon stage & dynamic weather particle pool
+  // Starfield & dynamic weather particle pool
   private stars: Array<{ x: number; y: number; r: number; twinkle: number }> = [];
   private weatherParticles: Array<{
     nx: number;
@@ -132,11 +178,7 @@ export class HillClimbEngine {
   }> = [];
   private lastCamXWeather = 4;
 
-  constructor(
-    canvas: HTMLCanvasElement,
-    sound: SoundEngine,
-    callbacks: EngineCallbacks
-  ) {
+  constructor(canvas: HTMLCanvasElement, sound: SoundEngine, callbacks: EngineCallbacks) {
     this.canvas = canvas;
     const context = canvas.getContext('2d');
     if (!context) {
@@ -151,17 +193,17 @@ export class HillClimbEngine {
 
     for (let i = 0; i < 90; i++) {
       this.stars.push({
-        x: ((Math.sin(i * 91.7) * 43758.5) % 1 + 1) % 1,
-        y: (((Math.cos(i * 47.3) * 29183.1) % 1 + 1) % 1) * 0.68,
+        x: (((Math.sin(i * 91.7) * 43758.5) % 1) + 1) % 1,
+        y: ((((Math.cos(i * 47.3) * 29183.1) % 1) + 1) % 1) * 0.68,
         r: 0.7 + (i % 3) * 0.55,
         twinkle: i * 0.7,
       });
     }
 
     for (let i = 0; i < 110; i++) {
-      const h1 = ((Math.sin(i * 127.1 + 31.7) * 43758.5) % 1 + 1) % 1;
-      const h2 = ((Math.cos(i * 269.5 + 183.3) * 29183.1) % 1 + 1) % 1;
-      const h3 = ((Math.sin(i * 419.2 + 71.1) * 19283.7) % 1 + 1) % 1;
+      const h1 = (((Math.sin(i * 127.1 + 31.7) * 43758.5) % 1) + 1) % 1;
+      const h2 = (((Math.cos(i * 269.5 + 183.3) * 29183.1) % 1) + 1) % 1;
+      const h3 = (((Math.sin(i * 419.2 + 71.1) * 19283.7) % 1) + 1) % 1;
       this.weatherParticles.push({
         nx: h1,
         ny: h2,
@@ -183,6 +225,8 @@ export class HillClimbEngine {
     customization?: VehicleCustomization;
     bestDistance: number;
     totalCoins: number;
+    hapticsEnabled?: boolean;
+    ghostEnabled?: boolean;
   }): void {
     const stageChanged = this.stageId !== params.stageId;
     this.stageId = params.stageId;
@@ -193,16 +237,23 @@ export class HillClimbEngine {
       : { ...DEFAULT_CUSTOMIZATIONS[this.vehicleId] };
     this.bestDistance = params.bestDistance;
     this.totalBankCoins = params.totalCoins;
+    if (params.hapticsEnabled !== undefined) this.hapticsEnabled = params.hapticsEnabled;
+    if (params.ghostEnabled !== undefined) this.ghostEnabled = params.ghostEnabled;
 
     this.stage = STAGES[this.stageId];
     this.vehicle = VEHICLES[this.vehicleId];
 
     if (stageChanged || this.state === 'TITLE_MENU') {
       this.terrain.reset(this.stageId);
+      this.activeGhost = loadGhost(this.stageId);
       if (this.state === 'TITLE_MENU') {
         this.resetWorld();
       }
     }
+  }
+
+  public reloadGhost(): void {
+    this.activeGhost = loadGhost(this.stageId);
   }
 
   public setInputs(gas: boolean, brake: boolean): void {
@@ -234,9 +285,11 @@ export class HillClimbEngine {
 
   public startRun(): void {
     this.state = 'PLAYING';
+    this.activeGhost = loadGhost(this.stageId);
     this.resetWorld();
     this.sound.unlock();
     this.sound.startEngine();
+    this.sound.startMusic();
     this.emitHud();
   }
 
@@ -245,8 +298,10 @@ export class HillClimbEngine {
     if (nextState === 'PLAYING') {
       this.sound.unlock();
       this.sound.startEngine();
+      this.sound.startMusic();
     } else {
       this.sound.stopEngine();
+      this.sound.stopMusic();
     }
     if (nextState === 'TITLE_MENU') {
       this.gasHeld = false;
@@ -285,6 +340,7 @@ export class HillClimbEngine {
       this.rafId = null;
     }
     this.sound.stopEngine();
+    this.sound.stopMusic();
   }
 
   public resize(width: number, height: number, dpr: number): void {
@@ -312,6 +368,7 @@ export class HillClimbEngine {
     this.maxFuel = this.vehicle.fuelCapacity * (1 + (this.upgrades.fuel - 1) * 0.14);
     this.fuel = this.maxFuel;
 
+    this.runTime = 0;
     this.maxDistance = 0;
     this.pickupCoins = 0;
     this.stuntCoins = 0;
@@ -329,6 +386,18 @@ export class HillClimbEngine {
     this.airAngleAccum = 0;
     this.wheelieTime = 0;
     this.wheelieTickTimer = 0;
+    this.comboStep = 0;
+    this.comboTimer = 0;
+    this.maxComboReached = 1;
+
+    this.magnetTimer = 0;
+    this.hasShield = false;
+    this.shieldGraceTimer = 0;
+    this.inMud = false;
+
+    this.ghostSamples = [{ x: this.x, y: this.y, a: this.angle }];
+    this.ghostSampleTimer = 0;
+    this.ghostDeltaMeters = null;
 
     this.crashed = false;
     this.endDelayTimer = 0;
@@ -353,6 +422,63 @@ export class HillClimbEngine {
     this.syncWheelPositions();
   }
 
+  private getLightingState(): {
+    nightFactor: number;
+    sunsetFactor: number;
+    headlightPower: number;
+    label: string;
+  } {
+    if (this.stage.id === 'moon') {
+      return { nightFactor: 1, sunsetFactor: 0, headlightPower: 0.9, label: 'Lunar Night' };
+    }
+    if (this.state === 'TITLE_MENU') {
+      return { nightFactor: 0, sunsetFactor: 0, headlightPower: 0, label: 'Day' };
+    }
+    const cycleDist = Math.max(0, this.x - 4) % 440;
+    const p = cycleDist / 440;
+    // Day: 0..0.40 -> Sunset: 0.40..0.56 -> Night: 0.56..0.84 -> Dawn: 0.84..1.0
+    let night = 0;
+    let sunset = 0;
+    let label = 'Day';
+
+    if (p < 0.4) {
+      night = 0;
+      sunset = 0;
+      label = 'Day';
+    } else if (p < 0.56) {
+      const t = (p - 0.4) / 0.16;
+      sunset = Math.sin(t * Math.PI);
+      night = t;
+      label = 'Sunset';
+    } else if (p < 0.84) {
+      night = 1;
+      sunset = 0;
+      label = 'Night';
+    } else {
+      const t = (p - 0.84) / 0.16;
+      sunset = Math.sin(t * Math.PI) * 0.7;
+      night = 1 - t;
+      label = 'Dawn';
+    }
+
+    const headlightPower = Math.max(0, Math.min(1, night * 1.15 + sunset * 0.35));
+    return { nightFactor: night, sunsetFactor: sunset, headlightPower, label };
+  }
+
+  private bumpCombo(): number {
+    this.comboStep = Math.min(3, this.comboStep + 1);
+    this.comboTimer = this.comboDuration;
+    const mult = this.comboStep + 1;
+    if (mult > this.maxComboReached) {
+      this.maxComboReached = mult;
+    }
+    return mult;
+  }
+
+  private getActiveComboMultiplier(): number {
+    return this.comboTimer > 0 ? this.comboStep + 1 : 1;
+  }
+
   private update(dt: number): void {
     this.clockTime += dt;
 
@@ -366,6 +492,8 @@ export class HillClimbEngine {
       return;
     }
 
+    this.terrain.tickObstacles(dt);
+
     const fixedStep = 1 / 120;
     this.physicsAccumulator += dt;
     let steps = 0;
@@ -378,9 +506,11 @@ export class HillClimbEngine {
     this.particles.update(dt, this.stage.gravity);
     this.shakeMag = Math.max(0, this.shakeMag - dt * 2.2);
 
-    // Camera follow with speed look-ahead and dynamic airtime zoom
     const nitroCamExtra = this.nitroActiveTimer > 0 ? 2.2 : 0;
-    const lookAhead = this.state === 'TITLE_MENU' ? 3.5 : Math.max(2.5, Math.min(11.5, this.vx * 0.36 + 3.2 + nitroCamExtra));
+    const lookAhead =
+      this.state === 'TITLE_MENU'
+        ? 3.5
+        : Math.max(2.5, Math.min(11.5, this.vx * 0.36 + 3.2 + nitroCamExtra));
     const targetCamX = this.x + lookAhead;
     const terrainUnder = this.terrain.getHeight(this.x);
     const heightAboveGround = Math.max(0, this.y - terrainUnder);
@@ -398,9 +528,35 @@ export class HillClimbEngine {
     this.updateWeather(dt);
 
     if (this.state === 'PLAYING') {
+      this.runTime += dt;
+      this.ghostSampleTimer += dt;
+      if (this.ghostSampleTimer >= GHOST_SAMPLE_INTERVAL && this.ghostSamples.length < 900) {
+        this.ghostSampleTimer -= GHOST_SAMPLE_INTERVAL;
+        this.ghostSamples.push({
+          x: Number(this.x.toFixed(2)),
+          y: Number(this.y.toFixed(2)),
+          a: Number(this.angle.toFixed(3)),
+        });
+      }
+
+      if (this.ghostEnabled && this.activeGhost) {
+        const gSample = sampleGhostAtTime(this.activeGhost, this.runTime);
+        this.ghostDeltaMeters = gSample ? Math.round(this.x - gSample.x) : null;
+      } else {
+        this.ghostDeltaMeters = null;
+      }
+
       const nitroBurning = this.nitroActiveTimer > 0 && this.fuel > 0 && !this.crashed;
-      const rpm = Math.min(1.35, Math.abs(this.vx) / this.vehicle.maxSpeed + (this.gasHeld || nitroBurning ? 0.24 : 0));
-      this.sound.updateEngine(rpm, this.gasHeld || this.brakeHeld || nitroBurning, this.fuel > 0 && !this.crashed, nitroBurning);
+      const rpm = Math.min(
+        1.35,
+        Math.abs(this.vx) / this.vehicle.maxSpeed + (this.gasHeld || nitroBurning ? 0.24 : 0)
+      );
+      this.sound.updateEngine(
+        rpm,
+        this.gasHeld || this.brakeHeld || nitroBurning,
+        this.fuel > 0 && !this.crashed,
+        nitroBurning
+      );
 
       this.hudEmitTimer += dt;
       if (this.hudEmitTimer >= 0.05) {
@@ -413,7 +569,6 @@ export class HillClimbEngine {
   private stepPhysics(dt: number): void {
     const isDemo = this.state === 'TITLE_MENU';
 
-    // Determine effective controls (autopilot cruise in Title Menu)
     let gas = this.gasHeld;
     let brake = this.brakeHeld;
     if (isDemo) {
@@ -426,7 +581,6 @@ export class HillClimbEngine {
         gas = this.vx < targetSpeed;
         brake = this.vx > targetSpeed + 4;
       }
-      // Loop demo seamlessly if far or flipped
       if (this.crashed || this.x > 400) {
         this.resetWorld();
         return;
@@ -434,7 +588,6 @@ export class HillClimbEngine {
     }
 
     if (this.crashed) {
-      // Let chassis tumble slightly before showing Game Over modal
       this.vy -= this.stage.gravity * dt;
       this.x += this.vx * dt;
       this.y += this.vy * dt;
@@ -456,11 +609,23 @@ export class HillClimbEngine {
       return;
     }
 
-    // Fuel consumption during PLAYING
     if (!isDemo) {
       const efficiency = 1 - (this.upgrades.fuel - 1) * 0.065;
       const throttleDrain = gas || brake ? 1.38 : 0.72;
       this.fuel = Math.max(0, this.fuel - this.vehicle.fuelDrainRate * throttleDrain * efficiency * dt);
+
+      if (this.comboTimer > 0) {
+        this.comboTimer = Math.max(0, this.comboTimer - dt);
+        if (this.comboTimer === 0) {
+          this.comboStep = 0;
+        }
+      }
+      if (this.magnetTimer > 0) {
+        this.magnetTimer = Math.max(0, this.magnetTimer - dt);
+      }
+      if (this.shieldGraceTimer > 0) {
+        this.shieldGraceTimer = Math.max(0, this.shieldGraceTimer - dt);
+      }
     }
 
     const hasFuel = isDemo || this.fuel > 0;
@@ -481,6 +646,7 @@ export class HillClimbEngine {
           this.angVel *= 0.65;
           this.shakeMag = Math.max(this.shakeMag, 0.2);
           this.sound.playLift();
+          triggerHaptic(this.hapticsEnabled, 'land');
           this.particles.emitBurst(this.x - 0.8, this.y - 0.4, 8, '#38BDF8', 2.0, 5.5, 0.06, 0.13, 0.4);
           this.particles.emitBurst(this.x + 0.8, this.y - 0.4, 8, '#FACC15', 2.0, 5.5, 0.06, 0.13, 0.4);
           this.particles.addCallout('LIFT!', this.x, this.y + 1.9, '#38BDF8');
@@ -489,7 +655,7 @@ export class HillClimbEngine {
       }
     }
 
-    // Nitro Boost activation & cooldown cycle
+    // Nitro Boost
     let nitroActive = false;
     if (!isDemo) {
       if (this.nitroQueued) {
@@ -500,10 +666,31 @@ export class HillClimbEngine {
           this.fuel = Math.max(0, this.fuel - 2.0);
           this.shakeMag = Math.max(this.shakeMag, 0.24);
           this.sound.playNitroIgnite();
+          triggerHaptic(this.hapticsEnabled, 'nitro');
           const cA = Math.cos(this.angle);
           const sA = Math.sin(this.angle);
-          this.particles.emitBurst(this.x - 1.3 * cA, this.y - 1.3 * sA, 14, '#F97316', 2.8, 7.2, 0.07, 0.14, 0.35);
-          this.particles.emitBurst(this.x - 1.3 * cA, this.y - 1.3 * sA, 8, '#38BDF8', 2.2, 5.5, 0.05, 0.1, 0.25);
+          this.particles.emitBurst(
+            this.x - 1.3 * cA,
+            this.y - 1.3 * sA,
+            14,
+            '#F97316',
+            2.8,
+            7.2,
+            0.07,
+            0.14,
+            0.35
+          );
+          this.particles.emitBurst(
+            this.x - 1.3 * cA,
+            this.y - 1.3 * sA,
+            8,
+            '#38BDF8',
+            2.2,
+            5.5,
+            0.05,
+            0.1,
+            0.25
+          );
           this.particles.addCallout('NITRO!', this.x, this.y + 2.1, '#F97316');
           this.emitHud();
         }
@@ -525,39 +712,40 @@ export class HillClimbEngine {
       }
     }
 
-    // Upgrade-scaled stats
     const engineMult = 1 + (this.upgrades.engine - 1) * 0.13;
     const suspMult = 1 + (this.upgrades.suspension - 1) * 0.11;
     const tireMult = 1 + (this.upgrades.tires - 1) * 0.12;
 
     const kSpring = this.vehicle.springK * suspMult;
     const cDamper = this.vehicle.damperC * (1 + (this.upgrades.suspension - 1) * 0.09);
-    const maxSpd = this.vehicle.maxSpeed * (1 + (this.upgrades.engine - 1) * 0.08) * (nitroActive ? 1.48 : 1);
+    const maxSpd =
+      this.vehicle.maxSpeed * (1 + (this.upgrades.engine - 1) * 0.08) * (nitroActive ? 1.48 : 1);
     const driveTorque = this.vehicle.baseTorque * engineMult * (nitroActive ? 1.85 : 1);
-    const gripEff = this.vehicle.gripMultiplier * this.stage.gripFactor * tireMult * (nitroActive ? 1.28 : 1);
+    const gripEff =
+      this.vehicle.gripMultiplier * this.stage.gripFactor * tireMult * (nitroActive ? 1.28 : 1);
 
-    // Gravity
     let fxTotal = 0;
     let fyTotal = -this.stage.gravity;
     let torqueTotal = 0;
 
     const cosA = Math.cos(this.angle);
     const sinA = Math.sin(this.angle);
-    // Chassis down unit vector
     const downX = sinA;
     const downY = -cosA;
 
     const offsets = [this.vehicle.rearOffset, this.vehicle.frontOffset];
-    let prevContacts = [this.wheels[0].contact, this.wheels[1].contact];
+    const prevContacts = [this.wheels[0].contact, this.wheels[1].contact];
+
+    let anyMudContact = false;
+    let touchedBridge: TerrainObstacle | null = null;
+    let touchedRamp: TerrainObstacle | null = null;
 
     for (let i = 0; i < 2; i++) {
       const off = offsets[i];
       const w = this.wheels[i];
-      // Shock mount world pos
       const mx = this.x + off * cosA;
       const my = this.y + off * sinA;
 
-      // Full droop wheel center
       const wxDroop = mx + downX * this.vehicle.suspensionRest;
       const wyDroop = my + downY * this.vehicle.suspensionRest;
 
@@ -566,6 +754,11 @@ export class HillClimbEngine {
 
       if (wyDroop < minWheelY) {
         w.contact = true;
+        const obs = this.terrain.getObstacleAt(wxDroop);
+        if (obs?.kind === 'mud') anyMudContact = true;
+        else if (obs?.kind === 'bridge') touchedBridge = obs;
+        else if (obs?.kind === 'ramp') touchedRamp = obs;
+
         const pen = minWheelY - wyDroop;
         const comp = Math.min(
           this.vehicle.suspensionRest,
@@ -573,7 +766,6 @@ export class HillClimbEngine {
         );
         w.compression = comp;
 
-        // 2D velocity of mount
         const rvx = -this.angVel * (off * sinA);
         const rvy = this.angVel * (off * cosA);
         const vmx = this.vx + rvx;
@@ -582,16 +774,17 @@ export class HillClimbEngine {
         const vNorm = vmx * surf.nx + vmy * surf.ny;
         let fSpring = Math.max(0, comp * kSpring - vNorm * cDamper);
 
-        // Bump-stop bottoming protection
         if (comp > this.vehicle.suspensionTravel) {
           const over = comp - this.vehicle.suspensionTravel;
           fSpring += over * kSpring * 3.8;
         }
 
-        // Landing thud & suspension squeak audio + dust burst on fresh touchdown
         if (!prevContacts[i] && vNorm < -3.2 && !isDemo) {
           const impact = Math.min(1, Math.abs(vNorm) / 14);
           this.sound.playLand(impact);
+          if (impact > 0.45) {
+            triggerHaptic(this.hapticsEnabled, 'land');
+          }
           if (impact > 0.25) {
             this.sound.playSuspensionSqueak(impact);
           }
@@ -602,7 +795,11 @@ export class HillClimbEngine {
             wxDroop,
             surf.height + 0.08,
             Math.round(4 + impact * 7),
-            this.stage.id === 'arctic' ? '#E2E8F0' : this.stage.soilTop,
+            obs?.kind === 'mud'
+              ? '#4E342E'
+              : this.stage.id === 'arctic'
+              ? '#E2E8F0'
+              : this.stage.soilTop,
             1.2,
             4.5,
             0.06,
@@ -622,21 +819,25 @@ export class HillClimbEngine {
         const ry = off * sinA;
         torqueTotal += rx * fNy - ry * fNx;
 
-        // Tangential traction / drive / brake
         const vTan = this.vx * surf.tx + this.vy * surf.ty;
         const isDriven = i === 0 || this.vehicle.awd;
-        const maxTraction = Math.max(4.5, fSpring * 0.95) * gripEff;
+        const mudPenalty =
+          obs?.kind === 'mud'
+            ? Math.max(0.32, Math.min(0.95, this.vehicle.mudResistance + (this.upgrades.tires - 1) * 0.08))
+            : 1;
+        const maxTraction = Math.max(4.5, fSpring * 0.95) * gripEff * mudPenalty;
 
         let fTan = 0;
         w.skidIntensity = 0;
 
         if ((gas || nitroActive) && !brake && hasFuel && isDriven) {
-          const speedFactor = Math.max(0, 1 - Math.max(0, vTan) / maxSpd);
-          const wantedDrive = driveTorque * (0.35 + 0.65 * speedFactor) * (this.vehicle.awd ? 0.62 : 1.0);
+          const effectiveMax = maxSpd * (obs?.kind === 'mud' ? 0.55 + mudPenalty * 0.4 : 1);
+          const speedFactor = Math.max(0, 1 - Math.max(0, vTan) / effectiveMax);
+          const wantedDrive =
+            driveTorque * (0.35 + 0.65 * speedFactor) * (this.vehicle.awd ? 0.62 : 1.0);
           fTan = Math.min(maxTraction, wantedDrive);
           w.skidIntensity = Math.min(1, wantedDrive / Math.max(1, maxTraction));
 
-          // Slight squat / wheelie torque on moto & powerful climbs (dampened slightly during nitro for uphill control)
           if (i === 0 && !this.vehicle.awd && !nitroActive) {
             torqueTotal += 3.1;
           }
@@ -649,18 +850,25 @@ export class HillClimbEngine {
           }
         }
 
-        // Rolling resistance
-        fTan -= vTan * 0.16;
+        // Rolling / mud viscous resistance
+        const dragCoeff = obs?.kind === 'mud' ? 0.16 + (1 - mudPenalty) * 1.65 : 0.16;
+        fTan -= vTan * dragCoeff;
 
         fxTotal += fTan * surf.tx;
         fyTotal += fTan * surf.ty;
 
-        // Spin wheel visually
-        const wheelSpeed = (gas || nitroActive) && !brake && hasFuel && isDriven ? Math.max(vTan, vTan + 3.5 * w.skidIntensity) : vTan;
+        const wheelSpeed =
+          (gas || nitroActive) && !brake && hasFuel && isDriven
+            ? Math.max(vTan, vTan + 3.5 * w.skidIntensity)
+            : vTan;
         w.spinAngle -= (wheelSpeed / this.vehicle.wheelRadius) * dt;
 
-        // Dirt / snow / sand kickup particles
-        if (!isDemo && Math.abs(vTan) > 2.2 && (w.skidIntensity > 0.3 || Math.abs(vTan) > 10) && Math.random() < 0.28) {
+        if (
+          !isDemo &&
+          Math.abs(vTan) > 2.0 &&
+          (obs?.kind === 'mud' || w.skidIntensity > 0.3 || Math.abs(vTan) > 10) &&
+          Math.random() < (obs?.kind === 'mud' ? 0.45 : 0.28)
+        ) {
           this.particles.spawn(
             wxDroop - surf.tx * 0.25,
             surf.height + 0.08,
@@ -668,7 +876,11 @@ export class HillClimbEngine {
             1.4 + Math.random() * 2.4,
             0.055 + Math.random() * 0.06,
             0.28 + Math.random() * 0.2,
-            this.stage.id === 'arctic' ? '#F8FAFC' : this.stage.soilTop,
+            obs?.kind === 'mud'
+              ? '#4E342E'
+              : this.stage.id === 'arctic'
+              ? '#F8FAFC'
+              : this.stage.soilTop,
             0.85
           );
         }
@@ -687,22 +899,41 @@ export class HillClimbEngine {
       }
     }
 
+    this.inMud = anyMudContact;
+
+    // Obstacle triggers: Log bridge sag & Spring Ramp launch!
+    if (touchedBridge) {
+      touchedBridge.flexAmount = Math.min(0.32, Math.max(touchedBridge.flexAmount, 0.22));
+    }
+    if (touchedRamp && touchedRamp.boostCooldown <= 0 && !isDemo) {
+      const rampEndMargin = touchedRamp.xEnd - 1.5;
+      if (this.x >= rampEndMargin || this.vx > 5.5) {
+        touchedRamp.boostCooldown = 0.85;
+        const gScale = Math.sqrt(this.stage.gravity / 12.6);
+        this.vy = Math.max(this.vy + 7.2 * gScale, 10.8 * gScale);
+        this.vx += 3.2;
+        this.shakeMag = Math.max(this.shakeMag, 0.28);
+        this.sound.playSpring();
+        triggerHaptic(this.hapticsEnabled, 'spring');
+        this.particles.emitBurst(this.x, this.y - 0.5, 14, '#FB923C', 2.4, 6.2, 0.07, 0.14, 0.4);
+        this.particles.addCallout('SPRING BOOST!', this.x, this.y + 2.0, '#FB923C');
+      }
+    }
+
     const bothAir = !this.wheels[0].contact && !this.wheels[1].contact;
 
-    // Direct Nitro jet thruster climb & speed surge
+    // Direct Nitro jet thruster
     if (nitroActive && !brake) {
       const gScale = 0.72 + 0.28 * (this.stage.gravity / 12.6);
       const boostAccel = 17.5 * gScale;
       const surf = this.terrain.getSlopeAndNormal(this.x);
       if (!bothAir) {
-        // Push along hill slope tangent with mild stabilizing nose-downward trim on steep uphill climbs
         fxTotal += surf.tx * boostAccel;
         fyTotal += surf.ty * boostAccel;
         if (surf.slope > 0.22 && sinA > 0.28 && !gas) {
           torqueTotal -= 1.6;
         }
       } else {
-        // Forward-biased air surge
         fxTotal += (cosA * 0.82 + 0.18) * boostAccel * 0.82;
         fyTotal += sinA * boostAccel * 0.48;
       }
@@ -727,7 +958,6 @@ export class HillClimbEngine {
       }
     }
 
-    // Air rotation control & angular damping
     if (bothAir) {
       if (gas) {
         torqueTotal += this.vehicle.airPitchTorque;
@@ -739,11 +969,9 @@ export class HillClimbEngine {
       this.angVel *= Math.pow(0.32, dt);
     }
 
-    // Air drag
     fxTotal -= this.vx * Math.abs(this.vx) * 0.0085;
     fyTotal -= this.vy * Math.abs(this.vy) * 0.006;
 
-    // Integrate
     this.vx += fxTotal * dt;
     this.vy += fyTotal * dt;
     this.x += this.vx * dt;
@@ -753,13 +981,11 @@ export class HillClimbEngine {
     this.angVel = Math.max(-11, Math.min(11, this.angVel));
     this.angle += this.angVel * dt;
 
-    // Soft left boundary near x = -4m
     if (this.x < -3) {
       this.x = -3;
       if (this.vx < 0) this.vx = 0;
     }
 
-    // Exhaust puffs
     this.exhaustTimer += dt;
     if (!isDemo && hasFuel && !nitroActive && this.exhaustTimer >= (gas ? 0.06 : 0.16)) {
       this.exhaustTimer = 0;
@@ -777,7 +1003,6 @@ export class HillClimbEngine {
       );
     }
 
-    // Track distance & milestones
     const dist = Math.max(0, Math.floor(this.x - 4));
     if (dist > this.maxDistance) {
       this.maxDistance = dist;
@@ -798,7 +1023,7 @@ export class HillClimbEngine {
         this.nextMilestone += 100;
       }
 
-      // Stunt tracking: Flips, Backflips & Airtime Distance
+      // Stunt tracking with Combo Multiplier
       if (bothAir) {
         this.airTime += dt;
         this.airAngleAccum += this.angVel * dt;
@@ -813,32 +1038,34 @@ export class HillClimbEngine {
           const completedFlips = Math.floor((Math.abs(this.airAngleAccum) + 0.9) / (Math.PI * 2));
           if (completedFlips > 0) {
             const isBackflip = this.airAngleAccum > 0;
-            const flipBonus = completedFlips * 50;
+            const mult = this.bumpCombo();
+            const flipBonus = completedFlips * 50 * mult;
             this.stuntCoins += flipBonus;
             this.flipsCount += completedFlips;
             if (isBackflip) {
               this.backflipsCount += completedFlips;
             }
             this.sound.playStunt();
-            const label =
+            triggerHaptic(this.hapticsEnabled, 'flip');
+            const baseLabel =
               completedFlips > 1
                 ? `${completedFlips}X ${isBackflip ? 'BACKFLIP' : 'FRONTFLIP'}!`
                 : isBackflip
                 ? 'BACKFLIP!'
                 : 'FRONTFLIP!';
+            const label = mult > 1 ? `${baseLabel} x${mult}` : baseLabel;
             this.particles.addCallout(label, this.x, this.y + 2.6, '#FACC15', `+${flipBonus} COINS`);
             this.particles.emitBurst(this.x, this.y, 12, '#FACC15', 2, 6, 0.06, 0.12, 0.4);
           } else if (this.airTime >= 1.15) {
-            const airBonus = Math.round(this.airTime * 20);
+            const mult = this.bumpCombo();
+            const airBonus = Math.round(this.airTime * 20) * mult;
             this.stuntCoins += airBonus;
             this.sound.playStunt();
-            this.particles.addCallout(
-              `BIG AIR ${this.airTime.toFixed(1)}s`,
-              this.x,
-              this.y + 2.3,
-              '#4ADE80',
-              `+${airBonus} COINS`
-            );
+            const label =
+              mult > 1
+                ? `BIG AIR ${this.airTime.toFixed(1)}s · x${mult}`
+                : `BIG AIR ${this.airTime.toFixed(1)}s`;
+            this.particles.addCallout(label, this.x, this.y + 2.3, '#4ADE80', `+${airBonus} COINS`);
           }
           if (this.airTime > this.maxAirSeconds) {
             this.maxAirSeconds = this.airTime;
@@ -848,28 +1075,35 @@ export class HillClimbEngine {
         this.airAngleAccum = 0;
       }
 
-      // Wheelie detection (rear grounded, front airborne, moving forward)
       if (this.wheels[0].contact && !this.wheels[1].contact && this.vx > 2.4 && Math.sin(this.angle) > 0.18) {
         this.wheelieTime += dt;
         this.wheelieTickTimer += dt;
         if (this.wheelieTime >= 0.65 && this.wheelieTickTimer >= 0.5) {
           this.wheelieTickTimer = 0;
-          this.stuntCoins += 10;
+          const mult = this.getActiveComboMultiplier();
+          this.comboTimer = Math.max(this.comboTimer, 3.2);
+          const pts = 10 * mult;
+          this.stuntCoins += pts;
           this.wheeliesCount += 1;
-          this.particles.addCallout('WHEELIE!', this.x - 0.5, this.y + 2.1, '#FB923C', '+10');
+          this.particles.addCallout(
+            mult > 1 ? `WHEELIE! x${mult}` : 'WHEELIE!',
+            this.x - 0.5,
+            this.y + 2.1,
+            '#FB923C',
+            `+${pts}`
+          );
         }
       } else {
         this.wheelieTime = 0;
         this.wheelieTickTimer = 0;
       }
 
-      // Pickup collisions
-      this.checkPickups();
+      // Coin Magnet attraction + Pickups
+      this.checkPickups(dt);
 
-      // Driver head / roof crash detection
+      // Driver head / roof crash detection (or Shield Save!)
       this.checkCrash(cosA, sinA);
 
-      // Out of fuel coasting end check
       if (this.fuel <= 0 && !this.crashed) {
         if (Math.hypot(this.vx, this.vy) < 0.75) {
           this.outOfFuelStoppedTimer += dt;
@@ -881,7 +1115,6 @@ export class HillClimbEngine {
         }
       }
     } else {
-      // Demo check crash
       this.checkCrash(cosA, sinA);
     }
 
@@ -903,14 +1136,33 @@ export class HillClimbEngine {
     }
   }
 
-  private checkPickups(): void {
-    const nearby = this.terrain.getPickupsInRange(this.x - 3, this.x + 3);
+  private checkPickups(dt: number): void {
+    const searchSpan = this.magnetTimer > 0 ? 12 : 3.2;
+    const nearby = this.terrain.getPickupsInRange(this.x - searchSpan, this.x + searchSpan);
     for (const item of nearby) {
       if (item.collected) continue;
-      const dx = item.x - this.x;
-      const dy = item.y - this.y;
-      const hitRadius = item.kind === 'fuel' ? 1.85 : item.kind === 'nitro' ? 1.8 : 1.7;
-      if (dx * dx + dy * dy <= hitRadius * hitRadius) {
+      const dx = this.x - item.x;
+      const dy = this.y - item.y;
+      const distSq = dx * dx + dy * dy;
+
+      // Coin Magnet gently pulls coins smoothly toward chassis
+      if (this.magnetTimer > 0 && item.kind === 'coin' && distSq > 1.4 && distSq <= 144) {
+        const dist = Math.sqrt(distSq);
+        const pull = (16 + Math.abs(this.vx)) * dt;
+        item.x += (dx / dist) * pull;
+        item.y += (dy / dist) * pull;
+      }
+
+      const pdx = item.x - this.x;
+      const pdy = item.y - this.y;
+      const hitRadius =
+        item.kind === 'fuel'
+          ? 1.9
+          : item.kind === 'nitro' || item.kind === 'magnet' || item.kind === 'shield'
+          ? 1.85
+          : 1.7;
+
+      if (pdx * pdx + pdy * pdy <= hitRadius * hitRadius) {
         item.collected = true;
         if (item.kind === 'coin') {
           this.pickupCoins += item.value;
@@ -920,6 +1172,7 @@ export class HillClimbEngine {
         } else if (item.kind === 'nitro') {
           this.pickupCoins += item.value;
           this.sound.playNitroIgnite();
+          triggerHaptic(this.hapticsEnabled, 'nitro');
           this.particles.emitBurst(item.x, item.y, 12, '#F97316', 2.0, 5.8, 0.06, 0.12, 0.45);
           this.particles.emitBurst(item.x, item.y, 8, '#38BDF8', 1.6, 4.8, 0.05, 0.1, 0.35);
           if (this.nitroActiveTimer > 0) {
@@ -933,11 +1186,26 @@ export class HillClimbEngine {
             this.nitroPendingCooldown = false;
             this.particles.addCallout('NITRO SURGE!', item.x, item.y + 0.85, '#F97316', `+${item.value} COINS`);
           }
+        } else if (item.kind === 'magnet') {
+          this.pickupCoins += item.value;
+          this.magnetTimer = this.magnetMaxDuration;
+          this.sound.playPowerup('magnet');
+          triggerHaptic(this.hapticsEnabled, 'powerup');
+          this.particles.emitBurst(item.x, item.y, 12, '#38BDF8', 2.0, 5.5, 0.06, 0.12, 0.45);
+          this.particles.addCallout('COIN MAGNET!', item.x, item.y + 0.9, '#38BDF8', `+${item.value} COINS`);
+        } else if (item.kind === 'shield') {
+          this.pickupCoins += item.value;
+          this.hasShield = true;
+          this.sound.playPowerup('shield');
+          triggerHaptic(this.hapticsEnabled, 'powerup');
+          this.particles.emitBurst(item.x, item.y, 12, '#34D399', 2.0, 5.5, 0.06, 0.12, 0.45);
+          this.particles.addCallout('ROLL-CAGE SHIELD!', item.x, item.y + 0.9, '#34D399', `+${item.value} COINS`);
         } else {
           this.fuel = this.maxFuel;
           this.fuelCansCount += 1;
           this.outOfFuelStoppedTimer = 0;
           this.sound.playFuel();
+          triggerHaptic(this.hapticsEnabled, 'powerup');
           this.particles.emitBurst(item.x, item.y, 12, '#EF4444', 1.8, 5.2, 0.06, 0.13, 0.45);
           this.particles.addCallout('FUEL FULL!', item.x, item.y + 0.8, '#F87171');
         }
@@ -947,24 +1215,43 @@ export class HillClimbEngine {
   }
 
   private checkCrash(cosA: number, sinA: number): void {
+    if (this.shieldGraceTimer > 0) return;
+
     const headX = this.x + this.vehicle.headOffsetX * cosA - this.vehicle.headOffsetY * sinA;
     const headY = this.y + this.vehicle.headOffsetX * sinA + this.vehicle.headOffsetY * cosA;
     const groundAtHead = this.terrain.getHeight(headX);
 
-    // Trigger neck flip only when significantly tilted/inverted and helmet hits terrain
+    let impactPt: { x: number; y: number } | null = null;
     if (cosA < 0.22 && headY - 0.24 <= groundAtHead) {
-      this.triggerCrash('NECK_FLIP', headX, groundAtHead);
-      return;
-    }
-
-    // Also check front/rear rollbar points when inverted
-    if (cosA < -0.15) {
+      impactPt = { x: headX, y: groundAtHead };
+    } else if (cosA < -0.15) {
       const roofX = this.x + 0.55 * cosA - this.vehicle.roofHeight * sinA;
       const roofY = this.y + 0.55 * sinA + this.vehicle.roofHeight * cosA;
       if (roofY - 0.15 <= this.terrain.getHeight(roofX)) {
-        this.triggerCrash('NECK_FLIP', roofX, roofY);
+        impactPt = { x: roofX, y: roofY };
       }
     }
+
+    if (!impactPt) return;
+
+    // Absorb crash if Roll-Cage Shield is active!
+    if (this.state === 'PLAYING' && this.hasShield) {
+      this.hasShield = false;
+      this.shieldGraceTimer = 1.45;
+      this.y = this.terrain.getHeight(this.x) + this.vehicle.wheelRadius + this.vehicle.suspensionRest + 0.55;
+      this.vy = 8.4;
+      this.angle *= 0.22;
+      this.angVel = 0;
+      this.shakeMag = Math.max(this.shakeMag, 0.42);
+      this.sound.playShieldBreak();
+      triggerHaptic(this.hapticsEnabled, 'shield');
+      this.particles.emitBurst(impactPt.x, impactPt.y + 0.3, 18, '#34D399', 2.4, 7.5, 0.06, 0.14, 0.55);
+      this.particles.addCallout('SHIELD SAVE!', this.x, this.y + 2.2, '#34D399');
+      this.emitHud();
+      return;
+    }
+
+    this.triggerCrash('NECK_FLIP', impactPt.x, impactPt.y);
   }
 
   private triggerCrash(reason: CrashReason, impactX: number, impactY: number): void {
@@ -977,7 +1264,9 @@ export class HillClimbEngine {
       this.hitstopTimer = 0.065;
       this.shakeMag = 0.72;
       this.sound.stopEngine();
+      this.sound.stopMusic();
       this.sound.playCrash();
+      triggerHaptic(this.hapticsEnabled, 'crash');
       this.particles.emitBurst(impactX, impactY + 0.1, 18, '#F97316', 2, 8, 0.05, 0.12, 0.7);
       this.particles.emitBurst(impactX, impactY + 0.1, 14, this.stage.soilTop, 1.5, 6.5, 0.07, 0.15, 0.8);
       this.particles.addCallout('DRIVER DOWN!', impactX, impactY + 1.4, '#F87171');
@@ -988,12 +1277,29 @@ export class HillClimbEngine {
   private finishRun(reason: CrashReason): void {
     this.state = 'GAME_OVER';
     this.sound.stopEngine();
+    this.sound.stopMusic();
     const totalEarned = this.pickupCoins + this.stuntCoins + this.milestoneCoins;
     const isNewRecord = this.maxDistance > this.bestDistance;
     if (isNewRecord) {
       this.bestDistance = this.maxDistance;
     }
     this.totalBankCoins += totalEarned;
+
+    // Save local ghost recording if it beat the previous ghost distance
+    if (this.ghostSamples.length >= 2) {
+      const saved = saveGhostIfBest({
+        stageId: this.stageId,
+        vehicleId: this.vehicleId,
+        distance: this.maxDistance,
+        recordedAt: Date.now(),
+        sampleInterval: GHOST_SAMPLE_INTERVAL,
+        samples: this.ghostSamples,
+      });
+      if (saved) {
+        this.activeGhost = loadGhost(this.stageId);
+      }
+    }
+
     this.emitHud();
 
     this.callbacks.onGameOver({
@@ -1013,6 +1319,7 @@ export class HillClimbEngine {
       airtimeDistance: Math.round(this.totalAirDistance),
       wheelies: this.wheeliesCount,
       fuelCans: this.fuelCansCount,
+      maxCombo: this.maxComboReached,
       reason,
     });
   }
@@ -1022,13 +1329,18 @@ export class HillClimbEngine {
     const speedKmh = Math.round(Math.hypot(this.vx, this.vy) * 3.6);
     const fuelRatio = this.maxFuel > 0 ? Math.max(0, Math.min(1, this.fuel / this.maxFuel)) : 0;
     const nitroActive = this.nitroActiveTimer > 0 && this.fuel > 0 && !this.crashed;
-    const rpmRatio = Math.min(1.35, Math.abs(this.vx) / this.vehicle.maxSpeed + (this.gasHeld || nitroActive ? 0.25 : 0));
+    const rpmRatio = Math.min(
+      1.35,
+      Math.abs(this.vx) / this.vehicle.maxSpeed + (this.gasHeld || nitroActive ? 0.25 : 0)
+    );
     const nitroBoostRatio = nitroActive
       ? Math.max(0, Math.min(1, this.nitroActiveTimer / this.nitroDuration))
       : 0;
     const nitroCharge = nitroActive
       ? nitroBoostRatio
       : Math.max(0, Math.min(1, 1 - this.nitroCooldownTimer / this.nitroMaxCooldown));
+
+    const lighting = this.getLightingState();
 
     this.callbacks.onHudUpdate({
       distance: this.maxDistance,
@@ -1055,6 +1367,15 @@ export class HillClimbEngine {
       nitroCooldownSeconds: nitroActive
         ? Number(this.nitroActiveTimer.toFixed(1))
         : Number(this.nitroCooldownTimer.toFixed(1)),
+      comboMultiplier: this.getActiveComboMultiplier(),
+      comboTimerRatio:
+        this.comboTimer > 0 ? Math.max(0, Math.min(1, this.comboTimer / this.comboDuration)) : 0,
+      magnetSeconds: Number(this.magnetTimer.toFixed(1)),
+      hasShield: this.hasShield,
+      inMud: this.inMud,
+      headlightsOn: lighting.headlightPower > 0.22,
+      timeOfDayLabel: lighting.label,
+      ghostDeltaMeters: this.ghostDeltaMeters,
     });
   }
 
@@ -1065,40 +1386,65 @@ export class HillClimbEngine {
     const width = this.canvas.clientWidth || window.innerWidth;
     const height = this.canvas.clientHeight || window.innerHeight;
 
-    // Responsive world scale: 28 px/m at 1150px width
     const basePPM = Math.max(19, Math.min(34, (width / 1150) * 28));
     const scale = basePPM * this.camZoom;
 
     const shakeX = this.shakeMag > 0.01 ? (Math.random() - 0.5) * this.shakeMag * 22 : 0;
     const shakeY = this.shakeMag > 0.01 ? (Math.random() - 0.5) * this.shakeMag * 22 : 0;
 
-    // Place camera center slightly lower on Title Screen so sky has calm negative space for title lockup
     const camScreenX = width * (this.state === 'TITLE_MENU' ? 0.44 : 0.34) + shakeX;
     const camScreenY = height * (this.state === 'TITLE_MENU' ? 0.66 : 0.58) + shakeY;
 
     const worldToScreenX = (wx: number) => camScreenX + (wx - this.camX) * scale;
     const worldToScreenY = (wy: number) => camScreenY - (wy - this.camY) * scale;
 
-    // 1. Sky Gradient
+    const lighting = this.getLightingState();
+
+    // 1. Dynamic Day-Night Blended Sky Gradient
+    let topCol = this.stage.skyTop;
+    let midCol = this.stage.skyMid;
+    let botCol = this.stage.skyBottom;
+
+    if (!this.stage.hasStars && (lighting.nightFactor > 0.01 || lighting.sunsetFactor > 0.01)) {
+      const duskTop = '#2E1065';
+      const duskMid = '#C2410C';
+      const duskBot = '#FDBA74';
+      const nightTop = '#030712';
+      const nightMid = '#0F172A';
+      const nightBot = '#1E293B';
+
+      topCol = lerpHex(topCol, nightTop, lighting.nightFactor * 0.92);
+      midCol = lerpHex(midCol, duskMid, lighting.sunsetFactor * 0.65);
+      midCol = lerpHex(midCol, nightMid, lighting.nightFactor * 0.88);
+      botCol = lerpHex(botCol, duskBot, lighting.sunsetFactor * 0.6);
+      botCol = lerpHex(botCol, nightBot, lighting.nightFactor * 0.86);
+      if (lighting.sunsetFactor > 0.05) {
+        topCol = lerpHex(topCol, duskTop, lighting.sunsetFactor * 0.45);
+      }
+    }
+
     const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-    skyGrad.addColorStop(0, this.stage.skyTop);
-    skyGrad.addColorStop(0.58, this.stage.skyMid);
-    skyGrad.addColorStop(1, this.stage.skyBottom);
+    skyGrad.addColorStop(0, topCol);
+    skyGrad.addColorStop(0.58, midCol);
+    skyGrad.addColorStop(1, botCol);
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // 2. Stars (Moon stage) or Sun & Clouds
-    if (this.stage.hasStars) {
+    // 2. Stars & Sun/Moon + Clouds
+    const starAlphaScale = this.stage.hasStars ? 1 : Math.max(0, (lighting.nightFactor - 0.3) / 0.7);
+    if (starAlphaScale > 0.02) {
       for (const st of this.stars) {
         const sx = st.x * width;
         const sy = st.y * height;
-        const alpha = 0.45 + 0.5 * Math.sin(this.clockTime * 1.8 + st.twinkle);
+        const alpha = (0.45 + 0.5 * Math.sin(this.clockTime * 1.8 + st.twinkle)) * starAlphaScale;
         ctx.fillStyle = `rgba(241, 245, 249, ${alpha.toFixed(2)})`;
         ctx.beginPath();
         ctx.arc(sx, sy, st.r, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Earth crescent in lunar sky
+    }
+
+    if (this.stage.hasStars) {
       const earthX = width * 0.82;
       const earthY = height * 0.2;
       ctx.fillStyle = '#3B82F6';
@@ -1111,55 +1457,325 @@ export class HillClimbEngine {
       ctx.fill();
     } else {
       const sunX = width * 0.78;
-      const sunY = height * 0.22;
-      const sunR = Math.min(width, height) * 0.065;
-      ctx.fillStyle = this.stage.sunGlow;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, sunR * 2.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = this.stage.sunColor;
-      ctx.beginPath();
-      ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
-      ctx.fill();
+      const sunY = height * (0.22 + lighting.nightFactor * 0.04);
+      const sunR = Math.min(width, height) * 0.062;
 
-      this.drawClouds(ctx, width, height);
+      if (lighting.nightFactor < 0.75) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - lighting.nightFactor * 1.35);
+        ctx.fillStyle = this.stage.sunGlow;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunR * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = this.stage.sunColor;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (lighting.nightFactor > 0.35) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, (lighting.nightFactor - 0.35) / 0.5);
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.16)';
+        ctx.beginPath();
+        ctx.arc(width * 0.78, height * 0.2, sunR * 1.65, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#F8FAFC';
+        ctx.beginPath();
+        ctx.arc(width * 0.78, height * 0.2, sunR * 0.78, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      this.drawClouds(ctx, width, height, Math.max(0.18, 1 - lighting.nightFactor * 0.7));
     }
 
-    // 3. Parallax Mountain Ridges
-    this.drawParallaxRidge(ctx, width, height, this.stage.ridgeFar, 0.06, 0.56, 54, 0.0038);
-    this.drawParallaxRidge(ctx, width, height, this.stage.ridgeMid, 0.14, 0.65, 42, 0.0055);
-    this.drawParallaxRidge(ctx, width, height, this.stage.ridgeNear, 0.28, 0.74, 34, 0.0082);
+    // 3. Parallax Mountain Ridges (darkened softly at night)
+    const farCol = lerpHex(this.stage.ridgeFar, '#0F172A', lighting.nightFactor * 0.55);
+    const midRidgeCol = lerpHex(this.stage.ridgeMid, '#0B1324', lighting.nightFactor * 0.58);
+    const nearCol = lerpHex(this.stage.ridgeNear, '#070C18', lighting.nightFactor * 0.62);
+    this.drawParallaxRidge(ctx, width, height, farCol, 0.06, 0.56, 54, 0.0038);
+    this.drawParallaxRidge(ctx, width, height, midRidgeCol, 0.14, 0.65, 42, 0.0055);
+    this.drawParallaxRidge(ctx, width, height, nearCol, 0.28, 0.74, 34, 0.0082);
 
-    // Visible world X bounds
-    const minWorldX = this.camX - (camScreenX / scale) - 4;
-    const maxWorldX = this.camX + ((width - camScreenX) / scale) + 4;
+    const minWorldX = this.camX - camScreenX / scale - 4;
+    const maxWorldX = this.camX + (width - camScreenX) / scale + 4;
 
-    // 4. Scenery Props behind terrain top lip
+    // 4. Scenery Props
     const props = this.terrain.getPropsInRange(minWorldX, maxWorldX);
     for (const prop of props) {
       this.drawProp(ctx, prop, worldToScreenX, worldToScreenY, scale);
     }
 
-    // 5. Best Distance Flag & 100m Milestone Signs
+    // 5. Distance Markers
     this.drawDistanceMarkers(ctx, minWorldX, maxWorldX, worldToScreenX, worldToScreenY, scale);
 
     // 6. Terrain Polygon & Strata
     this.drawTerrain(ctx, minWorldX, maxWorldX, height, worldToScreenX, worldToScreenY, scale);
 
-    // 7. Pickups (Coins & Fuel Canisters)
+    // 6b. Interactive Terrain Obstacles (Mud Pools, Spring Ramps, Log Bridges)
+    const obstacles = this.terrain.getObstaclesInRange(minWorldX, maxWorldX);
+    for (const obs of obstacles) {
+      this.drawObstacle(ctx, obs, worldToScreenX, worldToScreenY, scale);
+    }
+
+    // 7. Pickups (Coins, Fuel, Nitro, Magnet, Shield)
     const pickups = this.terrain.getPickupsInRange(minWorldX, maxWorldX);
     for (const item of pickups) {
       this.drawPickup(ctx, item, worldToScreenX, worldToScreenY, scale);
     }
 
-    // 8. Vehicle + Suspension + Driver + Wheels
+    // 7b. Translucent Ghost Replay Vehicle
+    if (this.state !== 'TITLE_MENU' && this.ghostEnabled && this.activeGhost) {
+      const ghostPose = sampleGhostAtTime(this.activeGhost, this.runTime);
+      if (ghostPose && ghostPose.x >= minWorldX - 4 && ghostPose.x <= maxWorldX + 4) {
+        this.drawGhostVehicle(
+          ctx,
+          ghostPose,
+          this.activeGhost.vehicleId,
+          worldToScreenX,
+          worldToScreenY,
+          scale
+        );
+      }
+    }
+
+    // 8. Night Ambient Dimming Veil before Headlight Cone & Vehicle
+    if (!this.stage.hasStars && lighting.nightFactor > 0.05) {
+      ctx.save();
+      ctx.fillStyle = `rgba(2, 6, 23, ${(lighting.nightFactor * 0.36).toFixed(3)})`;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+
+    // 8b. Working Headlight Beam Cone when dark
+    if (lighting.headlightPower > 0.12 && !this.crashed) {
+      this.drawHeadlightBeam(ctx, worldToScreenX, worldToScreenY, scale, lighting.headlightPower);
+    }
+
+    // 8c. Active Power-up Auras + Player Vehicle
     this.drawVehicle(ctx, worldToScreenX, worldToScreenY, scale);
 
     // 9. Particles & Floating Stunt Callouts
     this.particles.draw(ctx, worldToScreenX, worldToScreenY, scale);
 
-    // 10. Dynamic Biome Weather Particles (Snowfall, Desert Dust Storm, Breeze, Cosmic Glints)
-    this.drawWeather(ctx, width, height);
+    // 10. Dynamic Weather Particles (Snowfall, Desert Dust, Breeze, Cosmic, Monsoon Rain, Embers)
+    this.drawWeather(ctx, width, height, lighting.nightFactor);
+  }
+
+  private drawHeadlightBeam(
+    ctx: CanvasRenderingContext2D,
+    wx2sx: (x: number) => number,
+    wy2sy: (y: number) => number,
+    scale: number,
+    power: number
+  ): void {
+    const cosA = Math.cos(this.angle);
+    const sinA = Math.sin(this.angle);
+    const frontX = this.x + this.vehicle.chassisHalfWidth * 0.88 * cosA - 0.25 * sinA;
+    const frontY = this.y + this.vehicle.chassisHalfWidth * 0.88 * sinA + 0.25 * cosA;
+    const sx = wx2sx(frontX);
+    const sy = wy2sy(frontY);
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(-this.angle);
+    const beamLen = scale * 13.5;
+    const spreadY = scale * 3.8;
+
+    const grad = ctx.createRadialGradient(0, 0, scale * 0.2, beamLen * 0.55, 0, beamLen);
+    grad.addColorStop(0, `rgba(254, 240, 138, ${(0.55 * power).toFixed(3)})`);
+    grad.addColorStop(0.45, `rgba(253, 224, 71, ${(0.24 * power).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(254, 249, 195, 0)');
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, -scale * 0.16);
+    ctx.lineTo(beamLen, -spreadY * 0.72);
+    ctx.lineTo(beamLen, spreadY);
+    ctx.lineTo(0, scale * 0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawGhostVehicle(
+    ctx: CanvasRenderingContext2D,
+    pose: GhostSample,
+    ghostVehicleId: VehicleId,
+    wx2sx: (x: number) => number,
+    wy2sy: (y: number) => number,
+    scale: number
+  ): void {
+    const spec = VEHICLES[ghostVehicleId] ?? this.vehicle;
+    const sx = wx2sx(pose.x);
+    const sy = wy2sy(pose.y);
+
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+
+    // Ghost body silhouette
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(-pose.a);
+    ctx.scale(scale, scale);
+
+    ctx.fillStyle = '#38BDF8';
+    ctx.strokeStyle = '#E0F2FE';
+    ctx.lineWidth = 0.06;
+
+    ctx.beginPath();
+    ctx.roundRect(-spec.chassisHalfWidth * 0.85, -0.58, spec.chassisHalfWidth * 1.7, 0.68, 0.16);
+    ctx.fill();
+    ctx.stroke();
+
+    // Ghost roof / cab silhouette
+    ctx.beginPath();
+    ctx.roundRect(-0.65, -1.06, 1.15, 0.5, 0.12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Ghost wheels
+    ctx.fillStyle = '#7DD3FC';
+    ctx.beginPath();
+    ctx.arc(spec.rearOffset, spec.suspensionRest * 0.65, spec.wheelRadius, 0, Math.PI * 2);
+    ctx.arc(spec.frontOffset, spec.suspensionRest * 0.65, spec.wheelRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Crisp GHOST tag floating above silhouette
+    ctx.globalAlpha = 0.82;
+    ctx.fillStyle = '#BAE6FD';
+    ctx.font = `700 ${Math.max(10, Math.round(scale * 0.36))}px "JetBrains Mono", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('GHOST', sx, sy - scale * 1.45);
+    ctx.restore();
+  }
+
+  private drawObstacle(
+    ctx: CanvasRenderingContext2D,
+    obs: TerrainObstacle,
+    wx2sx: (x: number) => number,
+    wy2sy: (y: number) => number,
+    scale: number
+  ): void {
+    ctx.save();
+
+    if (obs.kind === 'mud') {
+      // Glossy mud mire pool along contour
+      const step = 0.45;
+      const pts: Array<{ sx: number; sy: number }> = [];
+      for (let wx = obs.xStart; wx <= obs.xEnd + 0.01; wx += step) {
+        const wy = this.terrain.getHeight(Math.min(obs.xEnd, wx));
+        pts.push({ sx: wx2sx(Math.min(obs.xEnd, wx)), sy: wy2sy(wy) });
+      }
+      if (pts.length >= 2) {
+        ctx.strokeStyle = '#3E2723';
+        ctx.lineWidth = Math.max(9, scale * 0.46);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pts[0].sx, pts[0].sy + scale * 0.08);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i].sx, pts[i].sy + scale * 0.08);
+        }
+        ctx.stroke();
+
+        ctx.strokeStyle = '#6D4C41';
+        ctx.lineWidth = Math.max(3, scale * 0.14);
+        ctx.beginPath();
+        ctx.moveTo(pts[0].sx + scale * 0.2, pts[0].sy + scale * 0.02);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i].sx, pts[i].sy + scale * 0.02);
+        }
+        ctx.stroke();
+      }
+    } else if (obs.kind === 'bridge') {
+      // Timber log bridge planks & support posts
+      const sx1 = wx2sx(obs.xStart);
+      const sy1 = wy2sy(obs.yStart);
+      const sx2 = wx2sx(obs.xEnd);
+      const sy2 = wy2sy(obs.yEnd);
+
+      // Wooden end posts
+      ctx.strokeStyle = '#451A03';
+      ctx.lineWidth = Math.max(3, scale * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(sx1, sy1);
+      ctx.lineTo(sx1, sy1 - scale * 0.9);
+      ctx.moveTo(sx2, sy2);
+      ctx.lineTo(sx2, sy2 - scale * 0.9);
+      ctx.stroke();
+
+      // Rope handrail
+      ctx.strokeStyle = '#D97706';
+      ctx.lineWidth = Math.max(1.8, scale * 0.06);
+      ctx.beginPath();
+      ctx.moveTo(sx1, sy1 - scale * 0.78);
+      ctx.quadraticCurveTo(
+        (sx1 + sx2) * 0.5,
+        (sy1 + sy2) * 0.5 - scale * 0.45 + obs.flexAmount * scale,
+        sx2,
+        sy2 - scale * 0.78
+      );
+      ctx.stroke();
+
+      // Flexing plank deck
+      const planks = 9;
+      for (let i = 0; i <= planks; i++) {
+        const t = i / planks;
+        const wx = obs.xStart + (obs.xEnd - obs.xStart) * t;
+        const wy = this.terrain.getHeight(wx);
+        const px = wx2sx(wx);
+        const py = wy2sy(wy);
+        ctx.fillStyle = i % 2 === 0 ? '#92400E' : '#B45309';
+        ctx.strokeStyle = '#451A03';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(px - scale * 0.38, py - scale * 0.12, scale * 0.76, scale * 0.28, 3);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (obs.kind === 'ramp') {
+      // Spring launch ramp deck + bright orange chevrons
+      const pts: Array<{ sx: number; sy: number }> = [];
+      for (let i = 0; i <= 6; i++) {
+        const t = i / 6;
+        const wx = obs.xStart + (obs.xEnd - obs.xStart) * t;
+        const wy = this.terrain.getHeight(wx);
+        pts.push({ sx: wx2sx(wx), sy: wy2sy(wy) });
+      }
+      const last = pts[pts.length - 1];
+      const baseEndSy = wy2sy(this.terrain.getRawHeight(obs.xEnd));
+
+      ctx.fillStyle = '#EA580C';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].sx, pts[0].sy);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].sx, pts[i].sy);
+      }
+      ctx.lineTo(last.sx, Math.max(last.sy + scale * 0.3, baseEndSy));
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Yellow top boost strip
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = Math.max(3, scale * 0.14);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(pts[0].sx, pts[0].sy - scale * 0.04);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].sx, pts[i].sy - scale * 0.04);
+      }
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
 
   private updateWeather(dt: number): void {
@@ -1178,6 +1794,13 @@ export class HillClimbEngine {
         const flutter = Math.sin(this.clockTime * 2.2 + p.phase) * 0.045;
         vx = (snowGust + flutter) * p.speed - camDx * 0.011 * p.depth;
         vy = (0.14 + p.depth * 0.17) * p.speed;
+      } else if (weather === 'rain') {
+        vx = -0.18 * p.speed - camDx * 0.014 * p.depth;
+        vy = (0.65 + p.depth * 0.48) * p.speed;
+      } else if (weather === 'embers') {
+        const drift = Math.sin(this.clockTime * 2.8 + p.phase) * 0.05;
+        vx = drift * p.speed - camDx * 0.012 * p.depth;
+        vy = -(0.12 + p.depth * 0.16) * p.speed; // Rise upward!
       } else if (weather === 'dust') {
         const swirl = Math.sin(this.clockTime * 3.4 + p.phase) * 0.055;
         vx = -(0.28 + p.depth * 0.45 + dustGust) * p.speed - camDx * 0.015 * p.depth;
@@ -1195,12 +1818,16 @@ export class HillClimbEngine {
     }
   }
 
-  private drawWeather(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+  private drawWeather(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    nightFactor: number
+  ): void {
     const weather = this.stage.weather;
     ctx.save();
 
     if (weather === 'snow') {
-      // Subtle icy atmospheric haze near lower screen
       const frostMist = ctx.createLinearGradient(0, height * 0.55, 0, height);
       frostMist.addColorStop(0, 'rgba(224, 242, 254, 0)');
       frostMist.addColorStop(1, 'rgba(224, 242, 254, 0.11)');
@@ -1219,8 +1846,47 @@ export class HillClimbEngine {
         ctx.arc(sx, sy, radius, 0, Math.PI * 2);
         ctx.fill();
       }
+    } else if (weather === 'rain') {
+      // Monsoon rain streaks + glowing jungle fireflies at dusk/night
+      for (let i = 0; i < this.weatherParticles.length; i++) {
+        const p = this.weatherParticles[i];
+        const sx = p.nx * width;
+        const sy = p.ny * height;
+        if (nightFactor > 0.35 && i % 5 === 0) {
+          ctx.globalAlpha = 0.5 + 0.4 * Math.sin(this.clockTime * 4 + p.phase);
+          ctx.fillStyle = '#BEF264';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.globalAlpha = Math.min(0.55, p.alpha * 0.65);
+          ctx.strokeStyle = '#BAE6FD';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx - 5, sy + 16 * (0.6 + p.depth * 0.6));
+          ctx.stroke();
+        }
+      }
+    } else if (weather === 'embers') {
+      const heatGlow = ctx.createLinearGradient(0, height * 0.65, 0, height);
+      heatGlow.addColorStop(0, 'rgba(249, 115, 22, 0)');
+      heatGlow.addColorStop(1, 'rgba(249, 115, 22, 0.18)');
+      ctx.fillStyle = heatGlow;
+      ctx.fillRect(0, height * 0.65, width, height * 0.35);
+
+      for (let i = 0; i < 85; i++) {
+        const p = this.weatherParticles[i];
+        const sx = p.nx * width;
+        const sy = p.ny * height;
+        const pulse = 0.55 + 0.45 * Math.sin(this.clockTime * 6 + p.phase);
+        ctx.globalAlpha = Math.min(0.92, p.alpha * pulse);
+        ctx.fillStyle = i % 3 === 0 ? '#FDE047' : '#FB923C';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.3 + p.size * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (weather === 'dust') {
-      // Warm sweeping desert sand haze along lower terrain horizon
       const sandHaze = ctx.createLinearGradient(0, height * 0.45, 0, height);
       sandHaze.addColorStop(0, 'rgba(251, 146, 60, 0)');
       sandHaze.addColorStop(1, 'rgba(245, 158, 11, 0.14)');
@@ -1234,7 +1900,6 @@ export class HillClimbEngine {
         const sy = p.ny * height;
 
         if (i % 3 === 0) {
-          // Wind-whipped dust streak
           const streakLen = (14 + p.depth * 26) * gustStrength;
           ctx.globalAlpha = Math.min(0.45, p.alpha * 0.52);
           ctx.strokeStyle = i % 6 === 0 ? '#FDE68A' : '#FDBA74';
@@ -1245,7 +1910,6 @@ export class HillClimbEngine {
           ctx.lineTo(sx + streakLen, sy - streakLen * 0.11);
           ctx.stroke();
         } else {
-          // Blowing sand grit particle
           const radius = 1 + p.size * 1.7 * p.depth;
           ctx.globalAlpha = Math.min(0.75, p.alpha * 0.72);
           ctx.fillStyle = i % 2 === 0 ? '#FDE68A' : '#FDBA74';
@@ -1255,7 +1919,6 @@ export class HillClimbEngine {
         }
       }
     } else if (weather === 'breeze') {
-      // Subtle floating sunlit meadow motes
       for (let i = 0; i < 42; i++) {
         const p = this.weatherParticles[i];
         const sx = p.nx * width;
@@ -1267,7 +1930,6 @@ export class HillClimbEngine {
         ctx.fill();
       }
     } else {
-      // Subtle cosmic dust shimmer in Lunar Basin
       for (let i = 0; i < 48; i++) {
         const p = this.weatherParticles[i];
         const sx = p.nx * width;
@@ -1283,8 +1945,9 @@ export class HillClimbEngine {
     ctx.restore();
   }
 
-  private drawClouds(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+  private drawClouds(ctx: CanvasRenderingContext2D, width: number, height: number, alpha = 1): void {
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 255, 255, ${(0.42 * alpha).toFixed(2)})`;
     const drift = this.camX * 3.5 + this.clockTime * 8;
     for (let i = 0; i < 6; i++) {
       const span = width + 320;
@@ -1297,6 +1960,7 @@ export class HillClimbEngine {
       ctx.arc(cx + r * 1.85, cy + r * 0.05, r * 0.72, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
   }
 
   private drawParallaxRidge(
@@ -1342,7 +2006,6 @@ export class HillClimbEngine {
     ctx.translate(sx, sy);
 
     if (prop.kind === 'tree') {
-      // Pine tree (with frosted snow caps in Arctic)
       ctx.fillStyle = '#5C3A21';
       ctx.fillRect(-s * 0.14, -s * 0.7, s * 0.28, s * 0.8);
       ctx.fillStyle = this.stage.accentPropColor;
@@ -1369,20 +2032,50 @@ export class HillClimbEngine {
         ctx.closePath();
         ctx.fill();
       }
+    } else if (prop.kind === 'palm') {
+      // Jungle tropical palm tree
+      ctx.strokeStyle = '#6D4C41';
+      ctx.lineWidth = Math.max(3, s * 0.22);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(s * 0.28, -s * 1.4, s * 0.1, -s * 2.7);
+      ctx.stroke();
+
+      ctx.fillStyle = '#16A34A';
+      for (let f = -2; f <= 2; f++) {
+        ctx.save();
+        ctx.translate(s * 0.1, -s * 2.7);
+        ctx.rotate(f * 0.52);
+        ctx.beginPath();
+        ctx.ellipse(s * 0.55, 0, s * 0.65, s * 0.16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (prop.kind === 'vent') {
+      // Volcanic basalt fumarole with glowing magma pool
+      ctx.fillStyle = '#1C1917';
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.72, s * 0.1);
+      ctx.lineTo(-s * 0.35, -s * 0.68);
+      ctx.lineTo(s * 0.35, -s * 0.68);
+      ctx.lineTo(s * 0.72, s * 0.1);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#F97316';
+      ctx.beginPath();
+      ctx.ellipse(0, -s * 0.68, s * 0.3, s * 0.08, 0, 0, Math.PI * 2);
+      ctx.fill();
     } else if (prop.kind === 'cactus') {
       ctx.fillStyle = this.stage.accentPropColor;
-      ctx.strokeStyle = '#1F3A26';
-      ctx.lineWidth = Math.max(1.2, s * 0.06);
-      // Trunk
       ctx.beginPath();
       ctx.roundRect(-s * 0.16, -s * 1.9, s * 0.32, s * 2.0, s * 0.16);
       ctx.fill();
-      // Left arm
       ctx.beginPath();
       ctx.roundRect(-s * 0.58, -s * 1.35, s * 0.45, s * 0.22, s * 0.1);
       ctx.roundRect(-s * 0.58, -s * 1.75, s * 0.22, s * 0.55, s * 0.1);
       ctx.fill();
-      // Right arm
       ctx.beginPath();
       ctx.roundRect(s * 0.12, -s * 1.15, s * 0.45, s * 0.22, s * 0.1);
       ctx.roundRect(s * 0.35, -s * 1.55, s * 0.22, s * 0.55, s * 0.1);
@@ -1400,12 +2093,13 @@ export class HillClimbEngine {
       ctx.ellipse(0, s * 0.08, s * 0.9, s * 0.22, 0, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      // Rock / Ice boulder
       ctx.fillStyle =
         this.stage.id === 'canyon'
           ? '#9C4B32'
           : this.stage.id === 'arctic'
           ? '#7DD3FC'
+          : this.stage.id === 'volcano'
+          ? '#44403C'
           : '#64748B';
       ctx.beginPath();
       ctx.moveTo(-s * 0.55, s * 0.1);
@@ -1437,7 +2131,6 @@ export class HillClimbEngine {
     wy2sy: (y: number) => number,
     scale: number
   ): void {
-    // 100m Milestone posts
     const firstMark = Math.max(100, Math.floor((minWorldX - 4) / 100) * 100);
     for (let m = firstMark; m <= maxWorldX + 10; m += 100) {
       const wx = m + 4;
@@ -1453,7 +2146,6 @@ export class HillClimbEngine {
       ctx.lineTo(sx, sy - scale * 2.1);
       ctx.stroke();
 
-      // Pennant
       ctx.fillStyle = '#F59E0B';
       ctx.beginPath();
       ctx.moveTo(sx, sy - scale * 2.1);
@@ -1470,7 +2162,6 @@ export class HillClimbEngine {
       ctx.restore();
     }
 
-    // Best distance record flag
     if (this.bestDistance >= 15) {
       const bx = this.bestDistance + 4;
       if (bx >= minWorldX - 4 && bx <= maxWorldX + 4) {
@@ -1519,7 +2210,6 @@ export class HillClimbEngine {
     }
     if (points.length < 2) return;
 
-    // Deep soil body
     const soilGrad = ctx.createLinearGradient(0, points[0].sy - 40, 0, canvasHeight);
     soilGrad.addColorStop(0, this.stage.soilTop);
     soilGrad.addColorStop(0.45, this.stage.soilDeep);
@@ -1536,20 +2226,21 @@ export class HillClimbEngine {
     ctx.closePath();
     ctx.fill();
 
-    // Subtle geological strata band
     ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
     ctx.beginPath();
     const bandOffset = scale * 0.95;
     ctx.moveTo(points[0].sx, points[0].sy + bandOffset);
     for (let i = 1; i < points.length; i++) {
-      ctx.lineTo(points[i].sx, points[i].sy + bandOffset + Math.sin(points[i].wx * 0.4) * scale * 0.14);
+      ctx.lineTo(
+        points[i].sx,
+        points[i].sy + bandOffset + Math.sin(points[i].wx * 0.4) * scale * 0.14
+      );
     }
     ctx.lineTo(points[points.length - 1].sx, canvasHeight + 40);
     ctx.lineTo(points[0].sx, canvasHeight + 40);
     ctx.closePath();
     ctx.fill();
 
-    // Surface crust ribbon (grass / sandstone / lunar dust)
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.strokeStyle = this.stage.surfaceColor;
@@ -1561,7 +2252,6 @@ export class HillClimbEngine {
     }
     ctx.stroke();
 
-    // Crisp top highlight rim
     ctx.strokeStyle = this.stage.surfaceHighlight;
     ctx.lineWidth = Math.max(2.5, scale * 0.11);
     ctx.beginPath();
@@ -1588,7 +2278,6 @@ export class HillClimbEngine {
 
     if (item.kind === 'coin') {
       const r = scale * 0.42;
-      // Outer rim
       ctx.fillStyle = '#F59E0B';
       ctx.strokeStyle = '#78350F';
       ctx.lineWidth = Math.max(1.8, scale * 0.06);
@@ -1597,7 +2286,6 @@ export class HillClimbEngine {
       ctx.fill();
       ctx.stroke();
 
-      // Inner coin shine
       ctx.fillStyle = '#FDE047';
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.74, 0, Math.PI * 2);
@@ -1609,7 +2297,6 @@ export class HillClimbEngine {
       ctx.textBaseline = 'middle';
       ctx.fillText(String(item.value), 0, 0.5);
     } else if (item.kind === 'nitro') {
-      // Turbo Nitro Canister Power-Up
       const w = scale * 0.64;
       const h = scale * 1.02;
 
@@ -1619,7 +2306,6 @@ export class HillClimbEngine {
       ctx.arc(0, 0, scale * 0.8, 0, Math.PI * 2);
       ctx.fill();
 
-      // Bottle cylinder
       ctx.fillStyle = '#0284C7';
       ctx.strokeStyle = '#0F172A';
       ctx.lineWidth = Math.max(2, scale * 0.065);
@@ -1628,14 +2314,12 @@ export class HillClimbEngine {
       ctx.fill();
       ctx.stroke();
 
-      // Brass/orange nozzle valve cap
       ctx.fillStyle = '#F97316';
       ctx.beginPath();
       ctx.roundRect(-w * 0.22, -h * 0.58, w * 0.44, h * 0.2, 2);
       ctx.fill();
       ctx.stroke();
 
-      // Lightning bolt emblem
       ctx.fillStyle = '#FDE047';
       ctx.beginPath();
       ctx.moveTo(w * 0.06, -h * 0.24);
@@ -1646,19 +2330,58 @@ export class HillClimbEngine {
       ctx.lineTo(w * 0.02, -h * 0.02);
       ctx.closePath();
       ctx.fill();
+    } else if (item.kind === 'magnet') {
+      const pulse = 0.24 + 0.14 * Math.sin(this.clockTime * 5.8);
+      ctx.fillStyle = `rgba(56, 189, 248, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, scale * 0.82, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Horseshoe Magnet U-arc
+      const r = scale * 0.38;
+      ctx.lineCap = 'butt';
+      ctx.strokeStyle = '#EF4444';
+      ctx.lineWidth = Math.max(4, scale * 0.2);
+      ctx.beginPath();
+      ctx.arc(0, scale * 0.05, r, Math.PI, 0, false);
+      ctx.stroke();
+
+      // Silver pole tips
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(-r - scale * 0.1, scale * 0.05, scale * 0.2, scale * 0.24);
+      ctx.fillRect(r - scale * 0.1, scale * 0.05, scale * 0.2, scale * 0.24);
+    } else if (item.kind === 'shield') {
+      const pulse = 0.24 + 0.14 * Math.sin(this.clockTime * 5.8);
+      ctx.fillStyle = `rgba(52, 211, 153, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, scale * 0.84, 0, Math.PI * 2);
+      ctx.fill();
+
+      const w = scale * 0.44;
+      const h = scale * 0.52;
+      ctx.fillStyle = '#10B981';
+      ctx.strokeStyle = '#ECFDF5';
+      ctx.lineWidth = Math.max(2, scale * 0.065);
+      ctx.beginPath();
+      ctx.moveTo(0, -h);
+      ctx.lineTo(w, -h * 0.5);
+      ctx.lineTo(w * 0.78, h * 0.45);
+      ctx.lineTo(0, h);
+      ctx.lineTo(-w * 0.78, h * 0.45);
+      ctx.lineTo(-w, -h * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     } else {
-      // Red Jerrycan Fuel Pickup
       const w = scale * 0.82;
       const h = scale * 0.96;
 
-      // Subtle glow ring
       const pulse = 0.25 + 0.12 * Math.sin(this.clockTime * 5);
       ctx.fillStyle = `rgba(239, 68, 68, ${pulse})`;
       ctx.beginPath();
       ctx.arc(0, 0, scale * 0.78, 0, Math.PI * 2);
       ctx.fill();
 
-      // Canister body
       ctx.fillStyle = '#DC2626';
       ctx.strokeStyle = '#450A0A';
       ctx.lineWidth = Math.max(2, scale * 0.065);
@@ -1667,7 +2390,6 @@ export class HillClimbEngine {
       ctx.fill();
       ctx.stroke();
 
-      // Handle cutout & spout
       ctx.fillStyle = '#F8FAFC';
       ctx.beginPath();
       ctx.roundRect(-w * 0.28, -h * 0.36, w * 0.34, h * 0.14, 2);
@@ -1678,7 +2400,6 @@ export class HillClimbEngine {
       ctx.roundRect(w * 0.14, -h * 0.62, w * 0.22, h * 0.16, 2);
       ctx.fill();
 
-      // Embossed X cross + FUEL label
       ctx.strokeStyle = '#FCA5A5';
       ctx.lineWidth = Math.max(1.5, scale * 0.055);
       ctx.beginPath();
@@ -1701,7 +2422,33 @@ export class HillClimbEngine {
     const sinA = Math.sin(this.angle);
     const offsets = [this.vehicle.rearOffset, this.vehicle.frontOffset];
 
-    // 1. Draw coil-over suspension struts connecting chassis mount to wheel hubs
+    // Power-up Auras (Magnet ring & Shield bubble)
+    const cx = wx2sx(this.x);
+    const cy = wy2sy(this.y);
+    if (this.magnetTimer > 0 && !this.crashed) {
+      ctx.save();
+      const pulse = 1 + Math.sin(this.clockTime * 8) * 0.07;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, scale * 2.1 * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (this.hasShield && !this.crashed) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy - scale * 0.25, scale * 1.95, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 1. Suspension struts
     for (let i = 0; i < 2; i++) {
       const mx = this.x + offsets[i] * cosA;
       const my = this.y + offsets[i] * sinA;
@@ -1711,7 +2458,6 @@ export class HillClimbEngine {
       const wsy = wy2sy(this.wheels[i].worldY);
 
       ctx.save();
-      // Shock damper shaft
       ctx.strokeStyle = '#334155';
       ctx.lineWidth = Math.max(3, scale * 0.14);
       ctx.lineCap = 'round';
@@ -1720,7 +2466,6 @@ export class HillClimbEngine {
       ctx.lineTo(wsx, wsy);
       ctx.stroke();
 
-      // Coil spring zig-zag
       const dx = wsx - msx;
       const dy = wsy - msy;
       const len = Math.hypot(dx, dy) || 1;
@@ -1743,9 +2488,7 @@ export class HillClimbEngine {
       ctx.restore();
     }
 
-    // 2. Draw Chassis & Driver in vehicle local frame
-    const cx = wx2sx(this.x);
-    const cy = wy2sy(this.y);
+    // 2. Chassis & Driver
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(-this.angle);
@@ -1759,21 +2502,37 @@ export class HillClimbEngine {
       this.drawJeepBody(ctx);
     } else if (this.vehicleId === 'moto') {
       this.drawMotoBody(ctx);
-    } else {
+    } else if (this.vehicleId === 'buggy') {
       this.drawBuggyBody(ctx);
+    } else if (this.vehicleId === 'monster') {
+      this.drawMonsterBody(ctx);
+    } else {
+      this.drawTankBody(ctx);
     }
 
     ctx.restore();
 
-    // 3. Draw Wheels (after chassis or slightly overlapping fenders cleanly)
-    for (let i = 0; i < 2; i++) {
-      this.drawWheel(
+    // 3. Wheels or Caterpillar Track Belt (Tank)
+    if (this.vehicleId === 'tank') {
+      this.drawTankTracks(
         ctx,
-        wx2sx(this.wheels[i].worldX),
-        wy2sy(this.wheels[i].worldY),
+        wx2sx(this.wheels[0].worldX),
+        wy2sy(this.wheels[0].worldY),
+        wx2sx(this.wheels[1].worldX),
+        wy2sy(this.wheels[1].worldY),
         this.vehicle.wheelRadius * scale,
-        this.wheels[i].spinAngle
+        this.wheels[0].spinAngle
       );
+    } else {
+      for (let i = 0; i < 2; i++) {
+        this.drawWheel(
+          ctx,
+          wx2sx(this.wheels[i].worldX),
+          wy2sy(this.wheels[i].worldY),
+          this.vehicle.wheelRadius * scale,
+          this.wheels[i].spinAngle
+        );
+      }
     }
   }
 
@@ -1783,7 +2542,6 @@ export class HillClimbEngine {
     const baseY = -0.18;
     const baseX = -1.36;
 
-    // Outer fiery orange plume
     ctx.fillStyle = 'rgba(249, 115, 22, 0.88)';
     ctx.beginPath();
     ctx.moveTo(baseX, baseY - 0.22);
@@ -1792,7 +2550,6 @@ export class HillClimbEngine {
     ctx.closePath();
     ctx.fill();
 
-    // Inner bright yellow-gold plume
     ctx.fillStyle = 'rgba(250, 204, 21, 0.95)';
     ctx.beginPath();
     ctx.moveTo(baseX, baseY - 0.14);
@@ -1801,7 +2558,6 @@ export class HillClimbEngine {
     ctx.closePath();
     ctx.fill();
 
-    // Hot blue-white afterburner core
     ctx.fillStyle = '#E0F2FE';
     ctx.beginPath();
     ctx.moveTo(baseX, baseY - 0.08);
@@ -1812,17 +2568,14 @@ export class HillClimbEngine {
   }
 
   private drawDriver(ctx: CanvasRenderingContext2D, hx: number, hy: number, helmetColor: string): void {
-    // Note: Inside chassis canvas transform, +y is DOWN! So local +ly maps to -hy.
     const y = -hy;
     const lean = Math.max(-0.18, Math.min(0.18, -this.vx * 0.008));
 
-    // Torso
     ctx.fillStyle = '#1E293B';
     ctx.beginPath();
     ctx.roundRect(hx - 0.16, y + 0.16, 0.34, 0.42, 0.08);
     ctx.fill();
 
-    // Flowing scarf
     const wave = Math.sin(this.clockTime * 14 + this.x * 2) * 0.06;
     ctx.strokeStyle = this.customization.accentColor;
     ctx.lineWidth = 0.09;
@@ -1832,7 +2585,6 @@ export class HillClimbEngine {
     ctx.quadraticCurveTo(hx - 0.32, y + 0.16 + wave, hx - 0.52, y + 0.24 - wave);
     ctx.stroke();
 
-    // Helmet
     ctx.save();
     ctx.translate(hx + lean, y);
     ctx.fillStyle = helmetColor;
@@ -1843,7 +2595,6 @@ export class HillClimbEngine {
     ctx.fill();
     ctx.stroke();
 
-    // Visor
     ctx.fillStyle = '#38BDF8';
     ctx.beginPath();
     ctx.roundRect(0.02, -0.1, 0.21, 0.13, 0.04);
@@ -1968,10 +2719,8 @@ export class HillClimbEngine {
   }
 
   private drawJeepBody(ctx: CanvasRenderingContext2D): void {
-    // Driver sitting inside open cab
     this.drawDriver(ctx, this.vehicle.headOffsetX, this.vehicle.headOffsetY, '#F8FAFC');
 
-    // Roll cage
     ctx.strokeStyle = '#1E293B';
     ctx.lineWidth = 0.085;
     ctx.lineJoin = 'round';
@@ -1982,7 +2731,6 @@ export class HillClimbEngine {
     ctx.lineTo(0.55, -0.45);
     ctx.stroke();
 
-    // Windshield frame
     ctx.strokeStyle = '#94A3B8';
     ctx.lineWidth = 0.06;
     ctx.beginPath();
@@ -1990,7 +2738,6 @@ export class HillClimbEngine {
     ctx.lineTo(0.42, -0.95);
     ctx.stroke();
 
-    // Main Jeep body
     const traceJeepBody = () => {
       ctx.beginPath();
       ctx.moveTo(-1.44, -0.1);
@@ -2014,13 +2761,11 @@ export class HillClimbEngine {
     ctx.lineWidth = 0.065;
     ctx.stroke();
 
-    // Headlight
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
     ctx.arc(1.42, -0.28, 0.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Spare tire on back
     ctx.fillStyle = '#0F172A';
     ctx.beginPath();
     ctx.roundRect(-1.62, -0.62, 0.24, 0.62, 0.07);
@@ -2030,7 +2775,6 @@ export class HillClimbEngine {
   private drawMotoBody(ctx: CanvasRenderingContext2D): void {
     this.drawDriver(ctx, this.vehicle.headOffsetX, this.vehicle.headOffsetY, '#FACC15');
 
-    // Frame & swingarm
     ctx.strokeStyle = '#E2E8F0';
     ctx.lineWidth = 0.09;
     ctx.beginPath();
@@ -2040,7 +2784,6 @@ export class HillClimbEngine {
     ctx.lineTo(0.88, -0.05);
     ctx.stroke();
 
-    // Exhaust pipe
     ctx.strokeStyle = '#64748B';
     ctx.lineWidth = 0.11;
     ctx.beginPath();
@@ -2048,7 +2791,6 @@ export class HillClimbEngine {
     ctx.lineTo(-1.08, -0.34);
     ctx.stroke();
 
-    // Tank & fairings
     const traceMotoBody = () => {
       ctx.beginPath();
       ctx.moveTo(-0.92, -0.44);
@@ -2070,7 +2812,6 @@ export class HillClimbEngine {
     ctx.lineWidth = 0.06;
     ctx.stroke();
 
-    // Handlebars
     ctx.strokeStyle = '#1E293B';
     ctx.lineWidth = 0.07;
     ctx.beginPath();
@@ -2082,7 +2823,6 @@ export class HillClimbEngine {
   private drawBuggyBody(ctx: CanvasRenderingContext2D): void {
     this.drawDriver(ctx, this.vehicle.headOffsetX, this.vehicle.headOffsetY, '#38BDF8');
 
-    // Tubular dune buggy roll cage
     ctx.strokeStyle = '#0F172A';
     ctx.lineWidth = 0.085;
     ctx.lineJoin = 'round';
@@ -2093,7 +2833,6 @@ export class HillClimbEngine {
     ctx.lineTo(1.22, -0.38);
     ctx.stroke();
 
-    // Rear spoiler wing
     ctx.fillStyle = this.customization.accentColor;
     ctx.beginPath();
     ctx.moveTo(-1.55, -0.88);
@@ -2103,7 +2842,6 @@ export class HillClimbEngine {
     ctx.closePath();
     ctx.fill();
 
-    // Sleek wedge body
     const traceBuggyBody = () => {
       ctx.beginPath();
       ctx.moveTo(-1.48, -0.05);
@@ -2126,6 +2864,171 @@ export class HillClimbEngine {
     ctx.stroke();
   }
 
+  private drawMonsterBody(ctx: CanvasRenderingContext2D): void {
+    this.drawDriver(ctx, this.vehicle.headOffsetX, this.vehicle.headOffsetY, '#FACC15');
+
+    // Pickup bed rollbar & roof lightbar
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 0.095;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-1.12, -0.52);
+    ctx.lineTo(-0.68, -1.12);
+    ctx.lineTo(-0.22, -1.12);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(-0.32, -1.2, 0.075, 0, Math.PI * 2);
+    ctx.arc(-0.1, -1.2, 0.075, 0, Math.PI * 2);
+    ctx.fill();
+
+    const traceMonsterBody = () => {
+      ctx.beginPath();
+      ctx.moveTo(-1.55, -0.08);
+      ctx.lineTo(-1.5, -0.56);
+      ctx.lineTo(-0.55, -0.56);
+      ctx.lineTo(-0.34, -1.06);
+      ctx.lineTo(0.55, -1.06);
+      ctx.lineTo(0.78, -0.56);
+      ctx.lineTo(1.54, -0.46);
+      ctx.lineTo(1.62, -0.08);
+      ctx.lineTo(1.48, 0.12);
+      ctx.lineTo(-1.46, 0.12);
+      ctx.closePath();
+    };
+
+    traceMonsterBody();
+    ctx.fillStyle = this.customization.primaryColor;
+    ctx.fill();
+    this.drawDecalInsideCurrentPath(ctx, -1.55, 1.62, -1.06, 0.12);
+
+    // Cab window
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.beginPath();
+    ctx.moveTo(-0.24, -0.96);
+    ctx.lineTo(0.46, -0.96);
+    ctx.lineTo(0.64, -0.58);
+    ctx.lineTo(-0.34, -0.58);
+    ctx.closePath();
+    ctx.fill();
+
+    traceMonsterBody();
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 0.07;
+    ctx.stroke();
+
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(1.56, -0.26, 0.11, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private drawTankBody(ctx: CanvasRenderingContext2D): void {
+    // Commander peeking out of hatch
+    this.drawDriver(ctx, this.vehicle.headOffsetX, this.vehicle.headOffsetY, '#E2E8F0');
+
+    // Cannon barrel
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 0.05;
+    ctx.beginPath();
+    ctx.roundRect(0.45, -1.04, 1.25, 0.18, 0.05);
+    ctx.fill();
+    ctx.stroke();
+
+    // Turret
+    ctx.fillStyle = this.customization.primaryColor;
+    ctx.beginPath();
+    ctx.roundRect(-0.72, -1.16, 1.26, 0.44, 0.14);
+    ctx.fill();
+    ctx.stroke();
+
+    // Armored Hull
+    const traceHull = () => {
+      ctx.beginPath();
+      ctx.moveTo(-1.62, -0.18);
+      ctx.lineTo(-1.42, -0.68);
+      ctx.lineTo(1.36, -0.68);
+      ctx.lineTo(1.66, -0.22);
+      ctx.lineTo(1.42, 0.08);
+      ctx.lineTo(-1.46, 0.08);
+      ctx.closePath();
+    };
+
+    traceHull();
+    ctx.fillStyle = this.customization.primaryColor;
+    ctx.fill();
+    this.drawDecalInsideCurrentPath(ctx, -1.62, 1.66, -0.68, 0.08);
+
+    traceHull();
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 0.07;
+    ctx.stroke();
+
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(1.52, -0.35, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private drawTankTracks(
+    ctx: CanvasRenderingContext2D,
+    rx: number,
+    ry: number,
+    fx: number,
+    fy: number,
+    radiusPx: number,
+    spinAngle: number
+  ): void {
+    const cx = (rx + fx) * 0.5;
+    const cy = (ry + fy) * 0.5;
+    const dx = fx - rx;
+    const dy = fy - ry;
+    const span = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    // Outer rubber track belt pill
+    const beltW = span + radiusPx * 2.1;
+    const beltH = radiusPx * 2.05;
+    ctx.fillStyle = '#1E293B';
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = Math.max(2.5, radiusPx * 0.22);
+    ctx.beginPath();
+    ctx.roundRect(-beltW / 2, -beltH / 2, beltW, beltH, beltH / 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 4 inner road wheels spinning
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      const wx = -span * 0.5 + span * t;
+      ctx.save();
+      ctx.translate(wx, 0);
+      ctx.rotate(spinAngle);
+      ctx.fillStyle = '#94A3B8';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, radiusPx * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = this.customization.accentColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, radiusPx * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
   private drawWheel(
     ctx: CanvasRenderingContext2D,
     sx: number,
@@ -2137,7 +3040,6 @@ export class HillClimbEngine {
     ctx.translate(sx, sy);
     ctx.rotate(spinAngle);
 
-    // Knobby tire lugs
     const lugs = 10;
     ctx.fillStyle = '#0F172A';
     for (let i = 0; i < lugs; i++) {
@@ -2148,7 +3050,6 @@ export class HillClimbEngine {
       ctx.restore();
     }
 
-    // Tire carcass
     ctx.fillStyle = '#1E293B';
     ctx.strokeStyle = '#020617';
     ctx.lineWidth = Math.max(1.5, radiusPx * 0.08);
@@ -2157,13 +3058,11 @@ export class HillClimbEngine {
     ctx.fill();
     ctx.stroke();
 
-    // Alloy rim
     ctx.fillStyle = '#E2E8F0';
     ctx.beginPath();
     ctx.arc(0, 0, radiusPx * 0.56, 0, Math.PI * 2);
     ctx.fill();
 
-    // Spokes
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = Math.max(1.5, radiusPx * 0.12);
     for (let i = 0; i < 5; i++) {
@@ -2174,7 +3073,6 @@ export class HillClimbEngine {
       ctx.stroke();
     }
 
-    // Center hub bolt
     ctx.fillStyle = this.customization.primaryColor;
     ctx.beginPath();
     ctx.arc(0, 0, radiusPx * 0.18, 0, Math.PI * 2);

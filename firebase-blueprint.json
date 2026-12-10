@@ -1,0 +1,140 @@
+{
+  "entities": {
+    "UserSave": {
+      "title": "UserSave",
+      "description": "Private cloud save state for a signed-in driver, synced across devices without exposing email or personal details.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "coins": {
+          "type": "number",
+          "description": "Total saved coin balance."
+        },
+        "freeParts": {
+          "type": "number",
+          "description": "Available free vehicle upgrade parts."
+        },
+        "selectedVehicle": {
+          "type": "string",
+          "enum": ["jeep", "moto", "buggy", "monster", "tank"],
+          "description": "Currently active vehicle ID."
+        },
+        "selectedStage": {
+          "type": "string",
+          "enum": ["countryside", "canyon", "arctic", "moon", "volcano", "jungle"],
+          "description": "Currently active stage ID."
+        },
+        "unlockedVehicles": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Unlocked vehicle IDs."
+        },
+        "unlockedStages": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Unlocked stage IDs."
+        },
+        "upgrades": {
+          "type": "object",
+          "description": "Upgrade levels per vehicle."
+        },
+        "customizations": {
+          "type": "object",
+          "description": "Paint colors and decals per vehicle."
+        },
+        "bestDistances": {
+          "type": "object",
+          "description": "Best recorded distance in meters per stage."
+        },
+        "careerStats": {
+          "type": "object",
+          "description": "Cumulative career distance and flips."
+        },
+        "claimedAchievementIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Claimed achievement reward IDs."
+        },
+        "hapticsEnabled": {
+          "type": "boolean",
+          "description": "Preferred tactile vibration setting."
+        },
+        "ghostEnabled": {
+          "type": "boolean",
+          "description": "Preferred ghost racer visibility."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last cloud sync."
+        }
+      },
+      "required": [
+        "uid",
+        "coins",
+        "freeParts",
+        "selectedVehicle",
+        "selectedStage",
+        "unlockedVehicles",
+        "unlockedStages",
+        "upgrades",
+        "customizations",
+        "bestDistances",
+        "careerStats",
+        "claimedAchievementIds",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public best-distance leaderboard entry scoped by stageId_uid.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the driver."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public driver name shown on the stage leaderboard."
+        },
+        "stageId": {
+          "type": "string",
+          "enum": ["countryside", "canyon", "arctic", "moon", "volcano", "jungle"],
+          "description": "Biome stage identifier."
+        },
+        "vehicleId": {
+          "type": "string",
+          "enum": ["jeep", "moto", "buggy", "monster", "tank"],
+          "description": "Vehicle used for this personal record."
+        },
+        "distance": {
+          "type": "number",
+          "description": "Best distance reached in meters."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the record submission."
+        }
+      },
+      "required": ["uid", "displayName", "stageId", "vehicleId", "distance", "updatedAt"]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSave" },
+      "description": "Owner-only cloud save document keyed by Firebase Auth UID."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public stage records keyed by {stageId}_{uid}."
+    }
+  }
+}

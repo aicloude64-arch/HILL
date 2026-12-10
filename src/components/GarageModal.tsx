@@ -39,6 +39,14 @@ interface GarageModalProps {
 
 const UPGRADE_KEYS: UpgradeKey[] = ['engine', 'suspension', 'tires', 'fuel'];
 
+const SHORT_VEHICLE_LABEL: Record<VehicleId, string> = {
+  jeep: 'Jeep',
+  moto: 'Moto',
+  buggy: 'Buggy',
+  monster: 'Monster',
+  tank: 'Tank',
+};
+
 const DecalPatternIcon: React.FC<{ decal: VehicleDecalId; color: string; accent: string }> = ({
   decal,
   color,
@@ -98,7 +106,8 @@ export const GarageModal: React.FC<GarageModalProps> = ({
   const [tab, setTab] = useState<'vehicles' | 'paint' | 'stages'>('vehicles');
   const activeVehicle = VEHICLES[save.selectedVehicle];
   const activeUpgrades = save.upgrades[save.selectedVehicle];
-  const activePaint = save.customizations[save.selectedVehicle] ?? DEFAULT_CUSTOMIZATIONS[save.selectedVehicle];
+  const activePaint =
+    save.customizations[save.selectedVehicle] ?? DEFAULT_CUSTOMIZATIONS[save.selectedVehicle];
 
   return (
     <div
@@ -113,7 +122,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
       aria-modal="true"
       aria-label="Garage and stages"
     >
-      <div className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 sm:gap-3 border-b border-slate-800 px-3.5 py-2 sm:px-6 sm:py-3">
           <div className="flex items-center gap-3 sm:gap-4 min-w-0">
@@ -221,8 +230,8 @@ export const GarageModal: React.FC<GarageModalProps> = ({
         <div className="flex-1 overflow-y-auto px-3.5 py-3 sm:px-6 sm:py-4">
           {tab === 'vehicles' ? (
             <div className="space-y-4 sm:space-y-5">
-              {/* Vehicle Selector Strip */}
-              <div className="grid grid-cols-1 gap-2.5 sm:gap-3 sm:grid-cols-3">
+              {/* 5-Vehicle Selector Grid */}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 {VEHICLE_ORDER.map((vid) => {
                   const spec = VEHICLES[vid];
                   const unlocked = save.unlockedVehicles.includes(vid);
@@ -317,7 +326,6 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                             </span>
                           </div>
                           <p className="mt-0.5 text-xs text-slate-400">{meta.effect}</p>
-                          {/* Level pips */}
                           <div className="mt-2 flex items-center gap-1.5">
                             {Array.from({ length: MAX_UPGRADE_LEVEL }).map((_, idx) => (
                               <span
@@ -375,7 +383,6 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                   </button>
                 </div>
 
-                {/* Vehicle spotlight bay */}
                 <div className="relative flex flex-col items-center justify-center rounded-xl border border-slate-800/80 bg-gradient-to-b from-slate-900 to-slate-950 py-2.5 px-2 overflow-hidden">
                   <VehiclePreview
                     vehicleId={activeVehicle.id}
@@ -385,19 +392,18 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                   <div className="mt-1 h-1.5 w-36 rounded-full bg-slate-800/90" aria-hidden="true" />
                 </div>
 
-                {/* Quick unlocked vehicle switcher */}
-                <div className="flex items-center gap-1.5">
+                {/* Quick unlocked vehicle switcher (wraps nicely for 5 vehicles) */}
+                <div className="flex flex-wrap items-center gap-1.5">
                   {VEHICLE_ORDER.map((vid) => {
                     const unlocked = save.unlockedVehicles.includes(vid);
                     const selected = save.selectedVehicle === vid;
-                    const shortLabel = vid === 'jeep' ? 'Jeep' : vid === 'moto' ? 'Moto' : 'Buggy';
                     return (
                       <button
                         key={vid}
                         type="button"
                         disabled={!unlocked}
                         onClick={() => onSelectVehicle(vid)}
-                        className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                        className={`flex flex-1 min-w-[68px] items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                           selected
                             ? 'border-amber-400 bg-slate-800 text-white'
                             : unlocked
@@ -406,7 +412,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                         }`}
                       >
                         {!unlocked && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                        <span>{shortLabel}</span>
+                        <span>{SHORT_VEHICLE_LABEL[vid]}</span>
                       </button>
                     );
                   })}
@@ -415,7 +421,6 @@ export const GarageModal: React.FC<GarageModalProps> = ({
 
               {/* Right Column: Paint, Decal & Trim Controls */}
               <div className="space-y-3.5">
-                {/* Body Paint Swatches */}
                 <div>
                   <div className="mb-1.5 flex items-baseline justify-between gap-2">
                     <span className="text-xs sm:text-sm font-bold text-white">Body Paint</span>
@@ -474,7 +479,6 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                   </div>
                 </div>
 
-                {/* Decal Pattern Selector */}
                 <div className="border-t border-slate-800 pt-3">
                   <div className="mb-1.5 flex items-baseline justify-between gap-2">
                     <span className="text-xs sm:text-sm font-bold text-white">Decal Pattern</span>
@@ -512,7 +516,6 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                   </div>
                 </div>
 
-                {/* Decal Color & Suspension Trim */}
                 <div className="grid grid-cols-1 gap-3 border-t border-slate-800 pt-3 sm:grid-cols-2">
                   <div>
                     <span className="mb-1.5 block text-xs font-bold text-white">Decal Color</span>
@@ -609,7 +612,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2 lg:grid-cols-3">
               {STAGE_ORDER.map((sid) => {
                 const st = STAGES[sid];
                 const unlocked = save.unlockedStages.includes(sid);
@@ -619,6 +622,10 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                 const weatherSummary =
                   st.weather === 'snow'
                     ? 'Snowfall · 0.97g'
+                    : st.weather === 'rain'
+                    ? 'Monsoon · 1.02g'
+                    : st.weather === 'embers'
+                    ? 'Embers · 1.07g'
                     : st.weather === 'dust'
                     ? 'Dust · 1.05g'
                     : st.weather === 'cosmic'
@@ -644,7 +651,6 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                         : 'border-slate-800/70 bg-slate-950/40 opacity-60 cursor-not-allowed'
                     }`}
                   >
-                    {/* Mini stage sky & hill swatch */}
                     <div
                       className="relative h-20 w-full overflow-hidden"
                       style={{
@@ -654,29 +660,35 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                       {st.weather === 'snow' && (
                         <svg viewBox="0 0 240 80" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
                           <circle cx="28" cy="18" r="2.2" fill="#F8FAFC" fillOpacity="0.85" />
-                          <circle cx="64" cy="34" r="1.6" fill="#E0F2FE" fillOpacity="0.7" />
                           <circle cx="96" cy="14" r="2.5" fill="#FFFFFF" fillOpacity="0.9" />
-                          <circle cx="138" cy="28" r="1.8" fill="#F8FAFC" fillOpacity="0.75" />
                           <circle cx="176" cy="16" r="2.1" fill="#FFFFFF" fillOpacity="0.85" />
-                          <circle cx="212" cy="36" r="1.7" fill="#E0F2FE" fillOpacity="0.75" />
-                          <circle cx="48" cy="46" r="1.5" fill="#FFFFFF" fillOpacity="0.6" />
-                          <circle cx="154" cy="44" r="1.9" fill="#FFFFFF" fillOpacity="0.65" />
+                        </svg>
+                      )}
+                      {st.weather === 'rain' && (
+                        <svg viewBox="0 0 240 80" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+                          <line x1="42" y1="12" x2="36" y2="30" stroke="#BAE6FD" strokeOpacity="0.55" strokeWidth="1.4" />
+                          <line x1="112" y1="18" x2="106" y2="36" stroke="#BAE6FD" strokeOpacity="0.55" strokeWidth="1.4" />
+                          <line x1="184" y1="10" x2="178" y2="28" stroke="#BAE6FD" strokeOpacity="0.55" strokeWidth="1.4" />
+                          <circle cx="74" cy="36" r="1.8" fill="#BEF264" fillOpacity="0.85" />
+                          <circle cx="154" cy="24" r="1.6" fill="#BEF264" fillOpacity="0.85" />
+                        </svg>
+                      )}
+                      {st.weather === 'embers' && (
+                        <svg viewBox="0 0 240 80" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+                          <circle cx="48" cy="34" r="2" fill="#FDE047" fillOpacity="0.85" />
+                          <circle cx="118" cy="20" r="2.2" fill="#FB923C" fillOpacity="0.9" />
+                          <circle cx="192" cy="32" r="1.9" fill="#FDE047" fillOpacity="0.85" />
                         </svg>
                       )}
                       {st.weather === 'dust' && (
                         <svg viewBox="0 0 240 80" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
                           <line x1="18" y1="24" x2="62" y2="30" stroke="#FDE68A" strokeOpacity="0.45" strokeWidth="1.6" strokeLinecap="round" />
-                          <line x1="88" y1="16" x2="146" y2="23" stroke="#FED7AA" strokeOpacity="0.4" strokeWidth="1.4" strokeLinecap="round" />
                           <line x1="154" y1="36" x2="218" y2="44" stroke="#FDE68A" strokeOpacity="0.5" strokeWidth="1.8" strokeLinecap="round" />
-                          <line x1="36" y1="44" x2="84" y2="50" stroke="#FDBA74" strokeOpacity="0.35" strokeWidth="1.3" strokeLinecap="round" />
-                          <circle cx="112" cy="36" r="1.4" fill="#FDE68A" fillOpacity="0.65" />
-                          <circle cx="192" cy="20" r="1.3" fill="#FED7AA" fillOpacity="0.6" />
                         </svg>
                       )}
                       {st.weather === 'cosmic' && (
                         <svg viewBox="0 0 240 80" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
                           <circle cx="34" cy="18" r="1.2" fill="#E2E8F0" fillOpacity="0.75" />
-                          <circle cx="88" cy="26" r="1" fill="#CBD5E1" fillOpacity="0.65" />
                           <circle cx="146" cy="14" r="1.4" fill="#F8FAFC" fillOpacity="0.8" />
                           <circle cx="204" cy="28" r="1.1" fill="#E2E8F0" fillOpacity="0.7" />
                         </svg>

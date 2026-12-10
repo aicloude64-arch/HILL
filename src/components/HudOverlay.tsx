@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, Pause, Volume2, VolumeX } from 'lucide-react';
+import { Flame, Magnet, Pause, Shield, Sun, Moon, Volume2, VolumeX } from 'lucide-react';
 import { HudSnapshot } from '../game/types';
 
 interface HudOverlayProps {
@@ -45,8 +45,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
     >
       {/* Top Row: Telemetry left, Mute + Pause right */}
       <div className="flex items-start justify-between gap-4">
-        {/* Top-left compact telemetry cluster */}
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-700/80 bg-slate-950/90 px-3.5 py-2.5 shadow-lg">
             {/* Fuel Meter */}
             <div className="flex items-center gap-2.5">
@@ -95,36 +94,66 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 {hud.totalCoins.toLocaleString()}
               </span>
             </div>
+
+            {/* Active Combo Multiplier */}
+            {hud.comboMultiplier > 1 && hud.comboTimerRatio > 0 && (
+              <>
+                <div className="h-7 w-px bg-slate-800 hidden sm:block" aria-hidden="true" />
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-mono text-xs font-extrabold text-amber-300 tabular-nums">
+                    {hud.comboMultiplier}x COMBO
+                  </span>
+                  <div className="h-1 w-14 overflow-hidden rounded-xs bg-slate-800">
+                    <div
+                      className="h-full origin-left bg-amber-400"
+                      style={{ transform: `scaleX(${hud.comboTimerRatio})` }}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
-          {/* Unboxed status line for speed & live stunt cue */}
-          <div className="flex items-center gap-2 px-1 text-xs font-semibold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+          {/* Unboxed status line for speed, stunts, power-ups, lighting & ghost delta */}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-1 text-xs font-semibold text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
             <span className="font-mono tabular-nums">{hud.speedKmh} km/h</span>
+            <span className="inline-flex items-center gap-1 text-slate-200">
+              {hud.headlightsOn ? (
+                <Moon className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+              ) : (
+                <Sun className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+              )}
+              <span>{hud.timeOfDayLabel}</span>
+            </span>
+            {hud.hasShield && (
+              <span className="inline-flex items-center gap-1 text-emerald-300">
+                <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Shield Armed</span>
+              </span>
+            )}
+            {hud.magnetSeconds > 0 && (
+              <span className="inline-flex items-center gap-1 text-sky-300 tabular-nums">
+                <Magnet className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Magnet {hud.magnetSeconds.toFixed(1)}s</span>
+              </span>
+            )}
+            {hud.inMud && <span className="text-amber-400 font-bold">Mud Drag</span>}
+            {hud.ghostDeltaMeters !== null && (
+              <span
+                className={`font-mono tabular-nums ${
+                  hud.ghostDeltaMeters >= 0 ? 'text-sky-300' : 'text-orange-300'
+                }`}
+              >
+                Ghost {hud.ghostDeltaMeters >= 0 ? `+${hud.ghostDeltaMeters}m` : `${hud.ghostDeltaMeters}m`}
+              </span>
+            )}
             {hud.flipsCount > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-amber-300 tabular-nums">{hud.flipsCount} Flips</span>
-              </>
-            )}
-            {hud.airtimeActive && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-emerald-300">Air Control Active</span>
-              </>
-            )}
-            {hud.wheelieActive && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-orange-300">Wheelie Balance</span>
-              </>
+              <span className="text-amber-300 tabular-nums">{hud.flipsCount} Flips</span>
             )}
             {hud.nitroActive && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-bold text-amber-300 tabular-nums">
-                  Nitro Surge {hud.nitroCooldownSeconds.toFixed(1)}s
-                </span>
-              </>
+              <span className="font-bold text-amber-300 tabular-nums">
+                Nitro {hud.nitroCooldownSeconds.toFixed(1)}s
+              </span>
             )}
           </div>
         </div>
@@ -150,11 +179,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         </div>
       </div>
 
-      {/* Bottom Row: Compact Corner Tactile Pedals + NITRO + LIFT */}
+      {/* Bottom Row: Pedals + NITRO + LIFT */}
       <div className="flex items-end justify-between gap-1.5 sm:gap-3">
-        {/* Left cluster: BRAKE + NITRO */}
         <div className="flex items-end gap-1.5 sm:gap-3">
-          {/* Brake / Pitch Down Pedal */}
           <button
             type="button"
             onPointerDown={(e) => {
@@ -162,7 +189,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               try {
                 e.currentTarget.setPointerCapture(e.pointerId);
               } catch {
-                // ignore if synthetic pointer
+                // ignore
               }
               onBrakeChange(true);
             }}
@@ -184,7 +211,6 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             </span>
           </button>
 
-          {/* Nitro Boost Button + Cooldown Meter */}
           <button
             type="button"
             onPointerDown={(e) => {
@@ -192,7 +218,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               try {
                 e.currentTarget.setPointerCapture(e.pointerId);
               } catch {
-                // ignore if synthetic pointer
+                // ignore
               }
               onNitroChange(true);
             }}
@@ -214,7 +240,6 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 : 'border-slate-700 bg-slate-900/90 text-slate-300'
             }`}
           >
-            {/* Cooldown / Boost Meter Fill Bar */}
             <span
               className={`pointer-events-none absolute inset-x-0 bottom-0 h-1.5 origin-left transition-transform duration-75 ${
                 hud.nitroActive
@@ -228,11 +253,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             <span className="flex items-center gap-1 font-display text-lg sm:text-xl font-extrabold tracking-wider leading-none whitespace-nowrap">
               <Flame
                 className={`h-4 w-4 shrink-0 ${
-                  hud.nitroActive
-                    ? 'text-slate-950'
-                    : hud.nitroReady
-                    ? 'text-slate-950'
-                    : 'text-orange-400'
+                  hud.nitroActive || hud.nitroReady ? 'text-slate-950' : 'text-orange-400'
                 }`}
                 aria-hidden="true"
               />
@@ -240,11 +261,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             </span>
             <span
               className={`mt-1 text-[11px] font-semibold leading-none whitespace-nowrap tabular-nums ${
-                hud.nitroActive
-                  ? 'text-slate-950'
-                  : hud.nitroReady
-                  ? 'text-slate-950/90'
-                  : 'text-slate-300'
+                hud.nitroActive || hud.nitroReady ? 'text-slate-950/90' : 'text-slate-300'
               }`}
             >
               {hud.nitroActive
@@ -258,7 +275,6 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </button>
         </div>
 
-        {/* Right cluster: LIFT + GAS */}
         <div className="flex items-end gap-1.5 sm:gap-3">
           <button
             type="button"
@@ -267,7 +283,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               try {
                 e.currentTarget.setPointerCapture(e.pointerId);
               } catch {
-                // ignore if synthetic pointer
+                // ignore
               }
               onLiftChange(true);
             }}
@@ -283,7 +299,6 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 : 'border-slate-700 bg-slate-900/90 text-slate-400'
             }`}
           >
-            {/* Cooldown fill bar along bottom edge */}
             <span
               className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5 bg-sky-300 origin-left transition-transform duration-75"
               style={{ transform: `scaleX(${hud.liftCharge})` }}
@@ -296,7 +311,6 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             </span>
           </button>
 
-          {/* Gas / Pitch Up Pedal */}
           <button
             type="button"
             onPointerDown={(e) => {
@@ -304,7 +318,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               try {
                 e.currentTarget.setPointerCapture(e.pointerId);
               } catch {
-                // ignore if synthetic pointer
+                // ignore
               }
               onGasChange(true);
             }}

@@ -1,6 +1,6 @@
-# Crestline Climb — 2D Off-Road Hill Climbing Game (Web, Desktop, iOS & Android APK)
+# Crestline Climb (v1.2.0) — 2D Off-Road Hill Climbing Game (Web, Desktop, iOS & Android APK)
 
-**Crestline Climb** is a cross-platform 2D physics off-road hill-climbing racing game built as an installable **Progressive Web App (PWA)** and **Android APK**. Playable with **multi-touch pedals**, **keyboard**, or **mouse** across **Android, iPhone/iPad, Windows, Mac, Linux, and Chromebooks**—with full **offline support**, custom **vehicle paint & decals**, **Nitro Boost**, hydraulic **Lift** jumps, dynamic snowstorms and desert dust gusts, daily rewards, quests, and trophy milestones.
+**Crestline Climb** is a cross-platform 2D physics off-road hill-climbing racing game built as an installable **Progressive Web App (PWA)** and **Android APK**. Playable with **multi-touch pedals**, **keyboard**, or **mouse** across **Android, iPhone/iPad, Windows, Mac, Linux, and Chromebooks**—featuring **5 physics vehicles**, **6 dynamic biomes**, **Day–Night headlights**, **Ghost Replay racing**, **Cloud Save & World Leaderboard (Firebase)**, **Mud/Spring/Log obstacles**, **Shield & Magnet power-ups**, **Stunt Combos**, **custom Paint & Decals**, **Synth Soundtrack + Haptics**, and full **offline support**.
 
 ---
 
@@ -22,70 +22,109 @@
 
 ---
 
+## What's New in v1.2.0
+
+1. **Global Leaderboard, Google Cloud Save & Ghost Racer:** Sign in with Google to automatically sync coins, vehicles, upgrades, paint liveries, daily streaks, and career trophies across devices, compete on Top 25 World Leaderboards per biome, and race a live translucent **Ghost Replay** of your stage record with an on-screen `+/-` lead delta.
+2. **Two New Biomes & Dynamic Trail Obstacles:** Conquer monsoon-drenched **Muddy Jungle** and magma-lit **Volcanic Ridge**, featuring **Deep Mud Pools** (slow drag & mud splashes), **Spring Launch Ramps**, and **flexing Log Bridges**.
+3. **Two Heavy Vehicles & Trail Power-Ups:** Unlock the colossal-tired **Titan Monster** and armored crawler **Tundra Tank**, and grab glowing **Coin Magnet** and **Roll-Cage Shield** power-ups (saving you once from an upside-down crash!).
+4. **Day–Night Cycle & Working Headlights:** Every terrestrial stage transitions smoothly through **Day**, **Golden Sunset**, **Night**, and **Dawn** as you climb farther, automatically firing bright conical **Headlight Beams** across the terrain after dusk.
+5. **Stunt Combos, Haptics & Synth Music:** Chain airtime, wheelies, and flips into a `2x`–`4x` **Stunt Combo Multiplier**, feel optional mobile **Vibration Haptics**, and drive to a procedural **Synth Groove** soundtrack with independent volume control.
+
+---
+
 ## Game Features & Screenshots
 
 ### 1. Title Screen & Quick Hub
 ![Crestline Climb Title Screen](docs/screenshots/01-title-screen.png)
 
 - Tap **Drive Now** to jump straight onto your active biome.
-- Open **Garage & Stages**, **Daily Quests**, **Daily Login**, or the **Trophy Room** directly from the title screen (badges highlight green when rewards are ready to claim).
-- Tap **Install / App** to install on desktop/iOS/Android or check APK updates, adjust sliders in **Audio**, or mute/unmute anytime.
+- Open **Garage & Stages**, **Leaderboard** (Cloud Save & Ghost), **Daily Quests**, **Daily Login**, or the **Trophy Room** directly from the title screen (green badges indicate claimable rewards).
+- Tap **Install / App** to install on desktop/iOS/Android or check APK updates, adjust sliders & toggles in **Audio**, or mute/unmute anytime.
 
 ---
 
-### 2. Touch, Keyboard & Mouse Controls + Nitro Boost (Arctic Peaks)
+### 2. Touch, Keyboard & Mouse Controls + Stunt Combos (Arctic Peaks & Volcanic Ridge)
 ![Crestline Climb Arctic Snow Gameplay and Touch Controls](docs/screenshots/04-gameplay-controls.png)
 
 Play smoothly with **multi-touch pedals** on phones/tablets or **keyboard (`D`/`Right`, `A`/`Left`, `Shift`/`N`, `Space`/`W`, `Esc`/`P`)** on laptops & desktops:
 - **GAS (`D` / `Right Arrow` / Bottom Right):** Hold to accelerate up steep grades. While airborne, holding **GAS** pitches the nose up/back for **Backflips**.
-- **LIFT (`Space` / `W` / Beside Gas):** Tap to trigger a hydraulic suspension jump over jagged crests, rocks, or bad landings (recharges automatically).
+- **LIFT (`Space` / `W` / Beside Gas):** Tap to trigger a hydraulic suspension jump over jagged crests, mud pools, or bad landings (recharges automatically).
 - **NITRO (`Shift` / `N` / Beside Brake):** Tap or hold to fire an afterburner surge with a live cooldown gauge for extra climbing torque and jump speed. Collect glowing blue **Nitro Canisters** on the trail to top up your charge.
 - **BRAKE (`A` / `Left Arrow` / Bottom Left):** Hold to slow down or reverse on steep drops. While airborne, holding **BRAKE** levels the nose down/forward for **Frontflips** and clean landings.
-- **Top HUD:** Track **FUEL %** (grab red fuel cans before hitting `0%`), **Distance & Stage Best**, **Coins**, speed, and active stunt cues (**Air Control Active**, **Wheelie Balance**, **Nitro Surge**).
+- **Top HUD:** Track **FUEL %**, **Distance & Stage Best**, **Coins**, **Stunt Combo Multiplier (`2x`–`4x`)**, active **Time of Day**, **Ghost Delta**, **Magnet / Shield / Mud** status badges, and speed.
 
 ---
 
-### 3. Dynamic Desert Dust & Biome Weather
+### 3. Muddy Jungle, Monsoon Rain & Armored Tundra Tank
+![Crestline Climb Muddy Jungle Tundra Tank Gameplay](docs/screenshots/13-jungle-tank-rain-mud.png)
+
+- **Monsoon Rain & Mud Pools:** Battle slick jungle downpours, splashing deep mud trenches, flexing wooden log bridges, and spring kickers.
+- **Tundra Tank & Titan Monster:** Use tracked tank treads or colossal monster tires built with high mud resistance to power straight through thick mud and steep ridges.
+
+---
+
+### 4. Volcanic Ridge, Power-Ups, Combos & Day–Night Headlights
+![Crestline Climb Volcanic Ridge Monster Truck Gameplay](docs/screenshots/14-volcano-night-headlights-monster.png)
+
+- **Roll-Cage Shield & Coin Magnet:** Shield power-ups absorb a fatal flip impact with a dramatic **Shield Save!** recovery bounce, while Coin Magnets pull nearby trail coins right to your chassis.
+- **Day–Sunset–Night–Dawn Headlights:** Climb past 150m on earthly tracks to experience glowing dusk skies and deep night runs lit by dual conical **Headlights**.
+
+---
+
+### 5. Dynamic Desert Dust & Biome Weather
 ![Crestline Climb Desert Dust Storm Gameplay](docs/screenshots/05-desert-dust-nitro.png)
 
 Every biome reacts dynamically with multi-layered parallax weather particles, themed terrain props, and tire kickup effects:
+- **Muddy Jungle:** Slanted rain streaks, lush palm/jungle foliage, deep mud pools, log bridges, and spring ramps.
+- **Volcanic Ridge:** Rising glowing embers, jagged basalt ridges, lava vents, and thermal launch ramps.
 - **Arctic Peaks:** Falling snowflakes, frosty atmosphere mist, snow-capped pines, icy boulders, slick glacier traction, and snow tire spray.
 - **Red Rock Desert:** Wind-whipped blowing dust streaks, warm canyon sand haze, desert cacti, and dusty red-rock landings.
 - **Meadow Ridge & Lunar Basin:** Floating sunlight motes across grassy hills and cosmic starlight glints over low-gravity moon craters.
 
 ---
 
-### 4. Garage — Vehicles & Upgrades (With Free Parts)
+### 6. World Leaderboard, Google Cloud Save & Ghost Racer
+![Crestline Climb World Leaderboard and Cloud Save](docs/screenshots/12-leaderboard-cloud-ghost.png)
+
+- **Google Cloud Save (Firebase Auth & Firestore):** Sign in with Google to merge and back up your progress securely across devices, and auto-submit personal best distances per biome.
+- **Top 25 Per-Stage Rankings:** Browse world distance records across all 6 stages with vehicle & date details.
+- **Ghost Racer Replay:** Race a translucent silhouette of your personal best run on any biome and toggle Ghost Replay anytime.
+
+---
+
+### 7. Garage — 5 Vehicles & Upgrades (With Free Parts)
 ![Crestline Climb Garage and Vehicle Upgrades](docs/screenshots/02-garage-upgrades.png)
 
-- Unlock and drive three physics-tuned rides: **Trail Jeep 4x4**, **Scrambler Moto**, and **Apex Dune Buggy**.
+- Unlock and drive five physics-tuned rides: **Trail Jeep 4×4**, **Scrambler Moto**, **Apex Dune Buggy**, **Titan Monster**, and **Tundra Tank**.
 - Upgrade **Engine**, **Suspension**, **Tires**, and **Fuel Tank** up to Level 5 using earned coins—or install **Free Vehicle Parts** earned from Daily Login streaks and Trophy milestones at zero coin cost.
 
 ---
 
-### 5. Garage — Custom Paint & Decals Studio
+### 8. Garage — Custom Paint & Decals Studio
 ![Crestline Climb Paint and Decals Customization Studio](docs/screenshots/10-paint-decals-studio.png)
 
-- Switch to the **Paint & Decals** tab inside the Garage to customize every vehicle independently with live preview rendering:
+- Switch to the **Paint & Decals** tab inside the Garage to customize every vehicle independently (including Titan Monster and Tundra Tank) with live preview rendering:
   - **Body Paint:** Pick from 8 curated racing finishes or choose any custom hex color using the color picker.
   - **Decal Patterns:** Choose between **Clean**, **Twin Stripe**, **Blaze Flames**, **Volt Bolt**, **Checkers**, and **Ridge Camo**.
-  - **Decal Color & Shocks/Trim:** Match decal graphics, coil-over suspension springs, wheel hubs, spoiler fins, and driver accents—all saved per vehicle and rendered directly during gameplay.
+  - **Decal Color & Shocks/Trim:** Match decal graphics, coil-over suspension springs, wheel hubs, spoiler fins, and driver accents—all saved per vehicle and synced to Cloud Save.
   - **Factory Reset:** Restore any ride to its stock factory livery with one tap.
 
 ---
 
-### 6. Stages — Four Distinct Biomes
+### 9. Stages — Six Distinct Biomes
 ![Crestline Climb Stages Selection](docs/screenshots/03-stages.png)
 
-Switch to the **Stages** tab to unlock all four tracks, each with unique gravity, grip, and terrain geometry:
-- **Meadow Ridge (`1.0g`):** Rolling grassy crests and balanced grip.
+Switch to the **Stages** tab to unlock all six tracks, each with unique gravity, grip, weather, and terrain geometry:
+- **Meadow Ridge (`1.0g`):** Rolling grassy crests, timber bridges, and occasional launch ramps.
 - **Red Rock Desert (`1.05g`):** Sandstone drops and blowing desert dust gusts.
+- **Muddy Jungle (`1.02g`):** Monsoon rain, deep mud pools, spring kickers, and flexing log bridges.
 - **Arctic Peaks (`0.97g`):** Falling snow, icy boulders, and slick frosty climbs.
-- **Lunar Basin (`0.4g`):** Ultra-low gravity craters for massive stunt airtime.
+- **Volcanic Ridge (`1.07g`):** Rising embers, jagged basalt slopes, mud/lava hazards, and thermal boost ramps.
+- **Lunar Basin (`0.4g`):** Ultra-low gravity craters under eternal starlight for massive stunt airtime.
 
 ---
 
-### 7. Daily Quests — Driving Challenges
+### 10. Daily Quests — Driving Challenges
 ![Crestline Climb Daily Quests](docs/screenshots/06-daily-quests.png)
 
 - Complete rotating daily challenges for **Airtime Distance**, **Clean Backflips**, **Wheelies**, **Climb Distance**, and **Fuel Can** pickups.
@@ -93,14 +132,14 @@ Switch to the **Stages** tab to unlock all four tracks, each with unique gravity
 
 ---
 
-### 8. Daily Login Streak Rewards
+### 11. Daily Login Streak Rewards
 ![Crestline Climb Daily Login Rewards](docs/screenshots/07-daily-login.png)
 
 - Claim a **7-day streak calendar** featuring escalating **coin bonuses** and **Free Vehicle Parts** (Day 2, Day 4, Day 6, and the Day 7 Mega Cache).
 
 ---
 
-### 9. Achievements Trophy Room
+### 12. Achievements Trophy Room
 ![Crestline Climb Trophy Room](docs/screenshots/08-trophy-room.png)
 
 - Track career totals for **Distance Climbed**, **Flips Landed**, and **Vehicle Upgrades Installed** across Bronze, Silver, and Gold milestones.
@@ -108,14 +147,14 @@ Switch to the **Stages** tab to unlock all four tracks, each with unique gravity
 
 ---
 
-### 10. Dedicated Audio Settings Panel
-![Crestline Climb Audio Settings](docs/screenshots/09-audio-settings.png)
+### 13. Audio & Feel Settings Panel
+![Crestline Climb Audio and Feel Settings](docs/screenshots/09-audio-settings.png)
 
-- Fine-tune procedural sound effects independently with dedicated sliders and instant **Test** buttons for **Engine Roar**, **Suspension Squeaks**, and **Coin Jingles**, plus one-tap **Mute All** and **Reset**.
+- Fine-tune procedural sound effects and soundtrack independently with sliders and instant **Test** buttons for **Music Groove**, **Engine Roar**, **Suspension Squeaks**, and **Coin Jingles**, plus toggles for **Mobile Haptics** and **Ghost Racer**, one-tap **Mute All**, and **Reset**.
 
 ---
 
-### 11. Cross-Platform Install & In-App Updates
+### 14. Cross-Platform Install & In-App Updates
 ![Crestline Climb Install and Updates Hub](docs/screenshots/11-install-and-updates.png)
 
 - **Android APK Players:** Automatically checks GitHub Releases on launch and highlights **Update Ready** on the Title Screen whenever a newer APK build is published, letting users download the latest installer directly.

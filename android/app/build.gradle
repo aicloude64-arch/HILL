@@ -7,8 +7,8 @@ android {
         applicationId "com.crestline.climb"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        def resolvedVersionCode = project.hasProperty('appVersionCode') ? project.property('appVersionCode').toInteger() : 2
-        def resolvedVersionName = project.hasProperty('appVersionName') ? project.property('appVersionName').toString() : "1.1.0"
+        def resolvedVersionCode = project.hasProperty('appVersionCode') ? project.property('appVersionCode').toInteger() : 3
+        def resolvedVersionName = project.hasProperty('appVersionName') ? project.property('appVersionName').toString() : "1.2.0"
         versionCode resolvedVersionCode
         versionName resolvedVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

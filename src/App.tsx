@@ -1,11 +1,24 @@
 import { Capacitor } from '@capacitor/core';
+import { User } from 'firebase/auth';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Gift, SlidersHorizontal, Target, Trophy, Volume2, VolumeX, WifiOff, Wrench } from 'lucide-react';
+import {
+  Download,
+  Gift,
+  Globe,
+  SlidersHorizontal,
+  Target,
+  Trophy,
+  Volume2,
+  VolumeX,
+  WifiOff,
+  Wrench,
+} from 'lucide-react';
 import { AudioSettingsModal } from './components/AudioSettingsModal';
 import { DailyModalTab, DailyRewardModal } from './components/DailyRewardModal';
 import { EndModal } from './components/EndModal';
 import { GarageModal } from './components/GarageModal';
 import { HudOverlay } from './components/HudOverlay';
+import { LeaderboardModal } from './components/LeaderboardModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { TitleLockup } from './components/TitleLockup';
 import { TrophyRoomModal } from './components/TrophyRoomModal';
@@ -25,6 +38,15 @@ import {
   STAGES,
   VEHICLES,
 } from './game/catalog';
+import {
+  loadCloudSave,
+  mergeLocalAndCloudSave,
+  pushCloudSave,
+  signInDriverWithGoogle,
+  signOutDriver,
+  submitLeaderboardRecord,
+  subscribeAuth,
+} from './game/cloudSync';
 import { applyDailyRewardClaim, getDailyRewardStatus, getLocalDateKey } from './game/dailyRewards';
 import { HillClimbEngine } from './game/engine';
 import {
@@ -74,6 +96,14 @@ const INITIAL_HUD: HudSnapshot = {
   nitroCharge: 1,
   nitroBoostRatio: 0,
   nitroCooldownSeconds: 0,
+  comboMultiplier: 1,
+  comboTimerRatio: 0,
+  magnetSeconds: 0,
+  hasShield: false,
+  inMud: false,
+  headlightsOn: false,
+  timeOfDayLabel: 'Day',
+  ghostDeltaMeters: null,
 };
 
 function detectTouchDevice(): boolean {
@@ -96,6 +126,7 @@ export default function App() {
   const [garageOpen, setGarageOpen] = useState(false);
   const [dailyOpen, setDailyOpen] = useState(false);
   const [trophyOpen, setTrophyOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [updateChecking, setUpdateChecking] = useState(false);
@@ -111,6 +142,12 @@ export default function App() {
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => detectTouchDevice());
   const isOnline = useOnlineStatus();
+
+  // Firebase Auth & Cloud Sync State
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  const cloudHydratedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
     const updateTouch = () => setIsTouchDevice(detectTouchDevice());
@@ -146,34 +183,37 @@ export default function App() {
   const garageOpenRef = useRef(false);
   const dailyOpenRef = useRef(false);
   const trophyOpenRef = useRef(false);
+  const leaderboardOpenRef = useRef(false);
   const audioOpenRef = useRef(false);
   const updateOpenRef = useRef(false);
   const saveRef = useRef(save);
   const dailyQuestsRef = useRef(save.dailyQuests);
+  const cloudUserRef = useRef<User | null>(cloudUser);
 
   useEffect(() => {
     gameStateRef.current = gameState;
   }, [gameState]);
-
   useEffect(() => {
     garageOpenRef.current = garageOpen;
   }, [garageOpen]);
-
   useEffect(() => {
     dailyOpenRef.current = dailyOpen;
   }, [dailyOpen]);
-
   useEffect(() => {
     trophyOpenRef.current = trophyOpen;
   }, [trophyOpen]);
-
+  useEffect(() => {
+    leaderboardOpenRef.current = leaderboardOpen;
+  }, [leaderboardOpen]);
   useEffect(() => {
     audioOpenRef.current = audioOpen;
   }, [audioOpen]);
-
   useEffect(() => {
     updateOpenRef.current = updateOpen;
   }, [updateOpen]);
+  useEffect(() => {
+    cloudUserRef.current = cloudUser;
+  }, [cloudUser]);
 
   useEffect(() => {
     let cancelled = false;
@@ -188,6 +228,37 @@ export default function App() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  // Subscribe to Firebase Auth & automatically pull/merge cloud save
+  useEffect(() => {
+    const unsub = subscribeAuth((user) => {
+      setCloudUser(user);
+      if (!user) {
+        cloudHydratedUidRef.current = null;
+        setSyncStatus(null);
+        return;
+      }
+      if (cloudHydratedUidRef.current === user.uid) return;
+      setSyncStatus('Syncing cloud save...');
+      loadCloudSave(user.uid)
+        .then((cloud) => {
+          cloudHydratedUidRef.current = user.uid;
+          if (cloud) {
+            const merged = mergeLocalAndCloudSave(saveRef.current, cloud);
+            setSave(merged);
+            setSyncStatus('Synced with cloud');
+            return pushCloudSave(user.uid, merged);
+          } else {
+            setSyncStatus('Cloud profile created');
+            return pushCloudSave(user.uid, saveRef.current);
+          }
+        })
+        .catch(() => {
+          setSyncStatus('Offline (saved locally)');
+        });
+    });
+    return () => unsub();
   }, []);
 
   useEffect(() => {
@@ -212,7 +283,7 @@ export default function App() {
     engineRef.current?.setNitroHeld(false);
   }, []);
 
-  // Persist save changes
+  // Persist save changes locally + debounced sync to Firestore if signed in
   useEffect(() => {
     writeSave(save);
     engineRef.current?.configure({
@@ -222,10 +293,21 @@ export default function App() {
       customization: save.customizations[save.selectedVehicle],
       bestDistance: save.bestDistances[save.selectedStage] ?? 0,
       totalCoins: save.coins,
+      hapticsEnabled: save.hapticsEnabled,
+      ghostEnabled: save.ghostEnabled,
     });
     soundRef.current?.setMuted(save.muted);
     soundRef.current?.setAudioSettings(save.audioSettings);
-  }, [save]);
+
+    if (cloudUser && isOnline && cloudHydratedUidRef.current === cloudUser.uid) {
+      const timer = window.setTimeout(() => {
+        pushCloudSave(cloudUser.uid, save)
+          .then(() => setSyncStatus('Cloud saved'))
+          .catch(() => setSyncStatus('Pending cloud sync'));
+      }, 1500);
+      return () => window.clearTimeout(timer);
+    }
+  }, [save, cloudUser, isOnline]);
 
   // Mount isolated Canvas simulation loop once
   useEffect(() => {
@@ -260,6 +342,24 @@ export default function App() {
         setRunUnlockedTrophies(newlyUnlocked);
         setRunSummary(summary);
         setGameState('GAME_OVER');
+
+        // Submit leaderboard record if signed in
+        const activeUser = cloudUserRef.current;
+        const bestToSubmit = Math.max(
+          prevSnap.bestDistances[summary.stageId] ?? 0,
+          summary.distance
+        );
+        if (activeUser && bestToSubmit >= 10) {
+          void submitLeaderboardRecord(
+            activeUser,
+            summary.stageId,
+            summary.vehicleId,
+            bestToSubmit
+          ).catch(() => {
+            // Silently tolerate offline/network skip; cloud save persists record
+          });
+        }
+
         setSave((prev) => {
           const nextBest = Math.max(prev.bestDistances[summary.stageId] ?? 0, summary.distance);
           const updatedQuests = applyRunToDailyQuests(prev.dailyQuests, summary, key).nextState;
@@ -287,6 +387,8 @@ export default function App() {
       customization: save.customizations[save.selectedVehicle],
       bestDistance: save.bestDistances[save.selectedStage] ?? 0,
       totalCoins: save.coins,
+      hapticsEnabled: save.hapticsEnabled,
+      ghostEnabled: save.ghostEnabled,
     });
 
     const handleResize = () => {
@@ -316,6 +418,7 @@ export default function App() {
     setGarageOpen(false);
     setDailyOpen(false);
     setTrophyOpen(false);
+    setLeaderboardOpen(false);
     setAudioOpen(false);
     setUpdateOpen(false);
     setJustClaimedLogin(null);
@@ -329,6 +432,26 @@ export default function App() {
     engineRef.current?.startRun();
   }, [clearHeldInputs]);
 
+  const handleStartStageRun = useCallback(
+    (targetStage: StageId) => {
+      if (saveRef.current.unlockedStages.includes(targetStage)) {
+        setSave((prev) => ({ ...prev, selectedStage: targetStage }));
+        engineRef.current?.configure({
+          stageId: targetStage,
+          vehicleId: saveRef.current.selectedVehicle,
+          upgrades: saveRef.current.upgrades[saveRef.current.selectedVehicle],
+          customization: saveRef.current.customizations[saveRef.current.selectedVehicle],
+          bestDistance: saveRef.current.bestDistances[targetStage] ?? 0,
+          totalCoins: saveRef.current.coins,
+          hapticsEnabled: saveRef.current.hapticsEnabled,
+          ghostEnabled: saveRef.current.ghostEnabled,
+        });
+      }
+      handleStartRun();
+    },
+    [handleStartRun]
+  );
+
   const handlePause = useCallback(() => {
     if (gameStateRef.current !== 'PLAYING') return;
     clearHeldInputs();
@@ -340,6 +463,7 @@ export default function App() {
     if (gameStateRef.current !== 'PAUSED') return;
     clearHeldInputs();
     setTrophyOpen(false);
+    setLeaderboardOpen(false);
     setAudioOpen(false);
     setUpdateOpen(false);
     setGameState('PLAYING');
@@ -354,6 +478,7 @@ export default function App() {
     setGarageOpen(false);
     setDailyOpen(false);
     setTrophyOpen(false);
+    setLeaderboardOpen(false);
     setAudioOpen(false);
     setUpdateOpen(false);
     setJustClaimedLogin(null);
@@ -367,6 +492,14 @@ export default function App() {
     setSave((prev) => ({ ...prev, muted: !prev.muted }));
   }, []);
 
+  const handleToggleHaptics = useCallback(() => {
+    setSave((prev) => ({ ...prev, hapticsEnabled: !prev.hapticsEnabled }));
+  }, []);
+
+  const handleToggleGhost = useCallback(() => {
+    setSave((prev) => ({ ...prev, ghostEnabled: !prev.ghostEnabled }));
+  }, []);
+
   const handleUpdateAudioSettings = useCallback((nextSettings: AudioSettings) => {
     setSave((prev) => ({ ...prev, audioSettings: nextSettings }));
   }, []);
@@ -376,8 +509,56 @@ export default function App() {
       ...prev,
       muted: false,
       audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
+      hapticsEnabled: true,
+      ghostEnabled: true,
     }));
   }, []);
+
+  const handleSignIn = useCallback(async () => {
+    setAuthBusy(true);
+    setSyncStatus('Opening Google sign-in...');
+    try {
+      await signInDriverWithGoogle();
+    } catch {
+      setSyncStatus('Sign-in cancelled');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    setAuthBusy(true);
+    try {
+      await signOutDriver();
+      setSyncStatus(null);
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
+  const handleSyncNow = useCallback(async () => {
+    if (!cloudUser) return;
+    setAuthBusy(true);
+    setSyncStatus('Syncing...');
+    try {
+      const cloud = await loadCloudSave(cloudUser.uid);
+      const merged = mergeLocalAndCloudSave(saveRef.current, cloud);
+      setSave(merged);
+      await pushCloudSave(cloudUser.uid, merged);
+      // Submit best unlocked records
+      for (const sid of merged.unlockedStages) {
+        const best = merged.bestDistances[sid] ?? 0;
+        if (best >= 10) {
+          await submitLeaderboardRecord(cloudUser, sid, merged.selectedVehicle, best);
+        }
+      }
+      setSyncStatus('Synced with cloud');
+    } catch {
+      setSyncStatus('Sync failed — check connection');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [cloudUser]);
 
   const handleOpenDailyHub = useCallback((initialTab: DailyModalTab) => {
     setTodayKey(getLocalDateKey());
@@ -439,6 +620,8 @@ export default function App() {
         e.preventDefault();
         if (updateOpenRef.current) {
           setUpdateOpen(false);
+        } else if (leaderboardOpenRef.current) {
+          setLeaderboardOpen(false);
         } else if (audioOpenRef.current) {
           setAudioOpen(false);
         } else if (trophyOpenRef.current) {
@@ -458,7 +641,16 @@ export default function App() {
         return;
       }
 
-      if (garageOpenRef.current || dailyOpenRef.current || trophyOpenRef.current || audioOpenRef.current || updateOpenRef.current) return;
+      if (
+        garageOpenRef.current ||
+        dailyOpenRef.current ||
+        trophyOpenRef.current ||
+        leaderboardOpenRef.current ||
+        audioOpenRef.current ||
+        updateOpenRef.current
+      ) {
+        return;
+      }
 
       if (e.code === 'Enter' || e.code === 'Space') {
         if (gameStateRef.current === 'TITLE_MENU' || gameStateRef.current === 'GAME_OVER') {
@@ -468,7 +660,12 @@ export default function App() {
         }
       }
 
-      if (e.code === 'KeyR' && (gameStateRef.current === 'PLAYING' || gameStateRef.current === 'PAUSED' || gameStateRef.current === 'GAME_OVER')) {
+      if (
+        e.code === 'KeyR' &&
+        (gameStateRef.current === 'PLAYING' ||
+          gameStateRef.current === 'PAUSED' ||
+          gameStateRef.current === 'GAME_OVER')
+      ) {
         e.preventDefault();
         handleStartRun();
         return;
@@ -669,7 +866,11 @@ export default function App() {
   const readyTrophiesCount = getReadyAchievementsCount(save);
   const unlockedTrophiesCount = getUnlockedAchievementsCount(save);
 
-  const showNativeUpdateReady = Capacitor.isNativePlatform() && Boolean(updateResult?.updateAvailable);
+  const showNativeUpdateReady =
+    Capacitor.isNativePlatform() && Boolean(updateResult?.updateAvailable);
+
+  const anyModalOpen =
+    garageOpen || dailyOpen || trophyOpen || leaderboardOpen || audioOpen || updateOpen;
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 select-none">
@@ -678,8 +879,8 @@ export default function App() {
         <canvas ref={canvasRef} className="block h-full w-full" />
       </div>
 
-      {/* TITLE SCREEN OVERLAY — positioned cleanly in upper calm sky space */}
-      {gameState === 'TITLE_MENU' && !garageOpen && !dailyOpen && !trophyOpen && !audioOpen && !updateOpen && (
+      {/* TITLE SCREEN OVERLAY */}
+      {gameState === 'TITLE_MENU' && !anyModalOpen && (
         <div
           className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-6 md:p-8"
           style={{
@@ -690,7 +891,7 @@ export default function App() {
           }}
         >
           <div className="relative flex flex-col gap-2">
-            {/* Top-right Updates, Audio & Mute anchored cleanly without squishing title lockup */}
+            {/* Top-right Updates, Audio & Mute */}
             <div className="pointer-events-auto absolute right-0 top-0 z-10 flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
@@ -713,7 +914,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setAudioOpen(true)}
-                aria-label="Audio settings"
+                aria-label="Audio and drive settings"
                 className="flex h-10 sm:h-11 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950/90 px-2.5 sm:px-3 text-xs sm:text-sm font-bold text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 <SlidersHorizontal className="h-4 w-4 text-amber-400" aria-hidden="true" />
@@ -729,10 +930,9 @@ export default function App() {
               </button>
             </div>
 
-            <div className="pointer-events-auto max-w-3xl pr-36 min-[520px]:pr-[17rem]">
+            <div className="pointer-events-auto max-w-4xl pr-36 min-[520px]:pr-[17rem]">
               <TitleLockup />
 
-              {/* Unboxed setup summary */}
               <div className="mt-2 sm:mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm font-semibold text-white drop-shadow-[0_2px_4px_rgba(2,6,23,0.85)]">
                 <span>{currentVehicle.name}</span>
                 <span className="text-slate-200">{currentStage.name}</span>
@@ -747,7 +947,6 @@ export default function App() {
                 )}
               </div>
 
-              {/* Primary CTA + Garage + Daily Quests & Login + Trophies */}
               <div className="mt-3 sm:mt-4 flex flex-wrap items-center gap-2 sm:gap-2.5">
                 <button
                   type="button"
@@ -763,6 +962,14 @@ export default function App() {
                 >
                   <Wrench className="h-4 w-4 text-amber-400" />
                   <span>Garage & Stages</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeaderboardOpen(true)}
+                  className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                >
+                  <Globe className={`h-4 w-4 ${cloudUser ? 'text-emerald-400' : 'text-sky-400'}`} />
+                  <span>{cloudUser ? 'Leaderboard · Cloud' : 'Leaderboard'}</span>
                 </button>
                 <button
                   type="button"
@@ -811,7 +1018,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Single flat control-hint line + offline status if disconnected */}
           <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
             <p className="rounded-lg bg-slate-950/80 px-3 py-1.5 text-[11px] sm:text-xs font-medium text-slate-200 shadow">
               {isTouchDevice
@@ -854,7 +1060,7 @@ export default function App() {
       )}
 
       {/* PAUSE & GAME OVER MODALS */}
-      {(gameState === 'PAUSED' || gameState === 'GAME_OVER') && !garageOpen && !dailyOpen && !trophyOpen && !audioOpen && (
+      {(gameState === 'PAUSED' || gameState === 'GAME_OVER') && !anyModalOpen && (
         <EndModal
           mode={gameState}
           summary={runSummary}
@@ -870,6 +1076,7 @@ export default function App() {
           onOpenGarage={() => setGarageOpen(true)}
           onOpenQuests={() => handleOpenDailyHub('quests')}
           onOpenTrophies={handleOpenTrophies}
+          onOpenLeaderboard={() => setLeaderboardOpen(true)}
           onOpenAudio={() => setAudioOpen(true)}
           onBackToTitle={handleBackToTitle}
         />
@@ -889,6 +1096,24 @@ export default function App() {
           onUpdateCustomization={handleUpdateCustomization}
           onResetCustomization={handleResetCustomization}
           onStartDrive={handleStartRun}
+        />
+      )}
+
+      {/* GLOBAL LEADERBOARD, CLOUD SAVE & GHOST MODAL */}
+      {leaderboardOpen && (
+        <LeaderboardModal
+          initialStageId={save.selectedStage}
+          user={cloudUser}
+          authBusy={authBusy}
+          syncStatus={syncStatus}
+          ghostEnabled={save.ghostEnabled}
+          localBestDistances={save.bestDistances}
+          onSignIn={() => void handleSignIn()}
+          onSignOut={() => void handleSignOut()}
+          onSyncNow={() => void handleSyncNow()}
+          onToggleGhost={handleToggleGhost}
+          onClose={() => setLeaderboardOpen(false)}
+          onStartDrive={handleStartStageRun}
         />
       )}
 
@@ -938,17 +1163,22 @@ export default function App() {
         />
       )}
 
-      {/* DEDICATED AUDIO SETTINGS MODAL */}
+      {/* AUDIO & FEEL SETTINGS MODAL */}
       {audioOpen && (
         <AudioSettingsModal
           settings={save.audioSettings}
           muted={save.muted}
+          hapticsEnabled={save.hapticsEnabled}
+          ghostEnabled={save.ghostEnabled}
           onChange={handleUpdateAudioSettings}
           onToggleMute={handleToggleMute}
+          onToggleHaptics={handleToggleHaptics}
+          onToggleGhost={handleToggleGhost}
           onReset={handleResetAudioSettings}
           onPreviewEngine={() => soundRef.current?.playEnginePreview()}
           onPreviewSuspension={() => soundRef.current?.playSuspensionSqueak(0.75, true)}
           onPreviewCoin={() => soundRef.current?.playCoin()}
+          onPreviewMusic={() => soundRef.current?.playMusicPreview()}
           onClose={() => setAudioOpen(false)}
         />
       )}
