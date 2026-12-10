@@ -1,10 +1,12 @@
+import { Capacitor } from '@capacitor/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Gift, SlidersHorizontal, Target, Trophy, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Download, Gift, SlidersHorizontal, Target, Trophy, Volume2, VolumeX, WifiOff, Wrench } from 'lucide-react';
 import { AudioSettingsModal } from './components/AudioSettingsModal';
 import { DailyModalTab, DailyRewardModal } from './components/DailyRewardModal';
 import { EndModal } from './components/EndModal';
 import { GarageModal } from './components/GarageModal';
 import { HudOverlay } from './components/HudOverlay';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { TitleLockup } from './components/TitleLockup';
 import { TrophyRoomModal } from './components/TrophyRoomModal';
 import { UpdateModal } from './components/UpdateModal';
@@ -47,6 +49,7 @@ import {
   VehicleId,
 } from './game/types';
 import { checkForAppUpdate, UpdateCheckResult } from './game/updates';
+import { useOnlineStatus } from './game/usePWAInstall';
 
 const INITIAL_HUD: HudSnapshot = {
   distance: 0,
@@ -107,6 +110,7 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => detectTouchDevice());
+  const isOnline = useOnlineStatus();
 
   useEffect(() => {
     const updateTouch = () => setIsTouchDevice(detectTouchDevice());
@@ -665,6 +669,8 @@ export default function App() {
   const readyTrophiesCount = getReadyAchievementsCount(save);
   const unlockedTrophiesCount = getUnlockedAchievementsCount(save);
 
+  const showNativeUpdateReady = Capacitor.isNativePlatform() && Boolean(updateResult?.updateAvailable);
+
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 select-none">
       {/* Isolated Canvas Playfield */}
@@ -689,19 +695,19 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenUpdates}
-                aria-label={updateResult?.updateAvailable ? 'Update available' : 'Check for updates'}
+                aria-label={showNativeUpdateReady ? 'Update available' : 'Install and updates'}
                 className={`flex h-10 sm:h-11 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 sm:px-3 text-xs sm:text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                  updateResult?.updateAvailable
+                  showNativeUpdateReady
                     ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
                     : 'border-slate-700 bg-slate-950/90 text-slate-100 hover:bg-slate-800'
                 }`}
               >
                 <Download
-                  className={`h-4 w-4 ${updateResult?.updateAvailable ? 'text-emerald-300' : 'text-amber-400'}`}
+                  className={`h-4 w-4 ${showNativeUpdateReady ? 'text-emerald-300' : 'text-amber-400'}`}
                   aria-hidden="true"
                 />
                 <span className="hidden min-[520px]:inline">
-                  {updateResult?.updateAvailable ? 'Update Ready' : 'Updates'}
+                  {showNativeUpdateReady ? 'Update Ready' : 'Install / App'}
                 </span>
               </button>
               <button
@@ -723,7 +729,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="pointer-events-auto max-w-3xl pr-36 min-[520px]:pr-60">
+            <div className="pointer-events-auto max-w-3xl pr-36 min-[520px]:pr-[17rem]">
               <TitleLockup />
 
               {/* Unboxed setup summary */}
@@ -800,17 +806,24 @@ export default function App() {
                       : `Trophies · ${unlockedTrophiesCount}/${achievements.length}`}
                   </span>
                 </button>
+                <PWAInstallButton />
               </div>
             </div>
           </div>
 
-          {/* Single flat control-hint line */}
-          <div className="flex items-center justify-center sm:justify-start">
+          {/* Single flat control-hint line + offline status if disconnected */}
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
             <p className="rounded-lg bg-slate-950/80 px-3 py-1.5 text-[11px] sm:text-xs font-medium text-slate-200 shadow">
               {isTouchDevice
                 ? 'Tap Brake, Nitro, Lift & Gas pedals to climb hills and pull stunts'
                 : 'D / Right Gas · A / Left Brake · Shift / N Nitro · Space / W Lift · Esc / P Pause'}
             </p>
+            {!isOnline && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950/80 px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-amber-300 shadow">
+                <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Offline Mode</span>
+              </span>
+            )}
           </div>
         </div>
       )}
