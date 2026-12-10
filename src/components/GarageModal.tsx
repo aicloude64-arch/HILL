@@ -1,15 +1,26 @@
 import React, { useState } from 'react';
-import { Check, Lock, Wrench, X } from 'lucide-react';
+import { Check, Lock, Paintbrush, RotateCcw, Wrench, X } from 'lucide-react';
 import {
+  DECAL_CATALOG,
+  DECAL_TRIM_SWATCHES,
+  DEFAULT_CUSTOMIZATIONS,
   getUpgradeCost,
   MAX_UPGRADE_LEVEL,
+  PAINT_SWATCHES,
   STAGE_ORDER,
   STAGES,
   UPGRADE_META,
   VEHICLE_ORDER,
   VEHICLES,
 } from '../game/catalog';
-import { SaveData, StageId, UpgradeKey, VehicleId } from '../game/types';
+import {
+  SaveData,
+  StageId,
+  UpgradeKey,
+  VehicleCustomization,
+  VehicleDecalId,
+  VehicleId,
+} from '../game/types';
 import { VehiclePreview } from './VehiclePreview';
 
 interface GarageModalProps {
@@ -21,10 +32,55 @@ interface GarageModalProps {
   onUnlockStage: (id: StageId) => void;
   onUpgrade: (key: UpgradeKey) => void;
   onUpgradeWithFreePart: (key: UpgradeKey) => void;
+  onUpdateCustomization: (vehicleId: VehicleId, patch: Partial<VehicleCustomization>) => void;
+  onResetCustomization: (vehicleId: VehicleId) => void;
   onStartDrive: () => void;
 }
 
 const UPGRADE_KEYS: UpgradeKey[] = ['engine', 'suspension', 'tires', 'fuel'];
+
+const DecalPatternIcon: React.FC<{ decal: VehicleDecalId; color: string; accent: string }> = ({
+  decal,
+  color,
+  accent,
+}) => (
+  <svg viewBox="0 0 36 18" className="h-4 w-8 shrink-0" aria-hidden="true">
+    <rect x="0" y="0" width="36" height="18" rx="3" fill="#1E293B" />
+    {decal === 'none' && (
+      <line x1="8" y1="9" x2="28" y2="9" stroke="#64748B" strokeWidth="1.5" strokeDasharray="3 2" />
+    )}
+    {decal === 'stripe' && (
+      <>
+        <rect x="2" y="5.5" width="32" height="4" fill={color} />
+        <rect x="2" y="10.5" width="32" height="2" fill={accent} />
+      </>
+    )}
+    {decal === 'flames' && (
+      <>
+        <path d="M34 3 Q20 1 8 6 Q16 9 6 12 Q18 14 10 16 Q24 16 34 14 Z" fill={color} />
+        <path d="M34 6 Q23 5 16 9 Q23 12 34 11 Z" fill={accent} />
+      </>
+    )}
+    {decal === 'lightning' && (
+      <polygon points="5,13 17,3 18,8 31,4 19,15 18,10" fill={color} />
+    )}
+    {decal === 'checkered' &&
+      Array.from({ length: 6 }).map((_, c) =>
+        [0, 1].map((r) =>
+          (c + r) % 2 === 0 ? (
+            <rect key={`${c}-${r}`} x={3 + c * 5} y={4 + r * 5} width="5" height="5" fill={color} />
+          ) : null
+        )
+      )}
+    {decal === 'camo' && (
+      <>
+        <polygon points="3,3 14,2 16,9 6,11" fill={color} />
+        <polygon points="18,4 30,2 32,10 21,12" fill={accent} />
+        <polygon points="10,11 22,10 24,17 9,16" fill={color} fillOpacity="0.75" />
+      </>
+    )}
+  </svg>
+);
 
 export const GarageModal: React.FC<GarageModalProps> = ({
   save,
@@ -35,33 +91,36 @@ export const GarageModal: React.FC<GarageModalProps> = ({
   onUnlockStage,
   onUpgrade,
   onUpgradeWithFreePart,
+  onUpdateCustomization,
+  onResetCustomization,
   onStartDrive,
 }) => {
-  const [tab, setTab] = useState<'vehicles' | 'stages'>('vehicles');
+  const [tab, setTab] = useState<'vehicles' | 'paint' | 'stages'>('vehicles');
   const activeVehicle = VEHICLES[save.selectedVehicle];
   const activeUpgrades = save.upgrades[save.selectedVehicle];
+  const activePaint = save.customizations[save.selectedVehicle] ?? DEFAULT_CUSTOMIZATIONS[save.selectedVehicle];
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-2.5 sm:p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-2 sm:p-4"
       style={{
-        paddingLeft: 'max(0.625rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.625rem, env(safe-area-inset-right))',
-        paddingTop: 'max(0.625rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
+        paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
       }}
       role="dialog"
       aria-modal="true"
       aria-label="Garage and stages"
     >
-      <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 sm:gap-3 border-b border-slate-800 px-3.5 py-2 sm:px-6 sm:py-3">
-          <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
             <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
               Garage & Stages
             </h2>
-            <div className="hidden min-[560px]:flex items-center gap-1 rounded-lg bg-slate-950 p-1">
+            <div className="hidden min-[640px]:flex items-center gap-1 rounded-lg bg-slate-950 p-1">
               <button
                 type="button"
                 onClick={() => setTab('vehicles')}
@@ -72,6 +131,18 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                 }`}
               >
                 Vehicles & Tuning
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('paint')}
+                className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+                  tab === 'paint'
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Paintbrush className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Paint & Decals</span>
               </button>
               <button
                 type="button"
@@ -90,7 +161,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
           <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
             {save.freeParts > 0 && (
               <div
-                className="hidden min-[440px]:flex items-center gap-1 font-mono text-xs sm:text-base font-bold text-emerald-300 tabular-nums whitespace-nowrap"
+                className="hidden min-[460px]:flex items-center gap-1 font-mono text-xs sm:text-base font-bold text-emerald-300 tabular-nums whitespace-nowrap"
                 title="Free vehicle parts ready to install"
               >
                 <Wrench className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
@@ -116,20 +187,29 @@ export const GarageModal: React.FC<GarageModalProps> = ({
         </div>
 
         {/* Portrait-only compact tabs bar */}
-        <div className="flex min-[560px]:hidden items-center gap-1 border-b border-slate-800/80 bg-slate-950/70 px-3 py-1.5">
+        <div className="flex min-[640px]:hidden items-center gap-1 border-b border-slate-800/80 bg-slate-950/70 px-3 py-1.5">
           <button
             type="button"
             onClick={() => setTab('vehicles')}
-            className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
               tab === 'vehicles' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
             }`}
           >
-            Vehicles & Tuning
+            Vehicles
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('paint')}
+            className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+              tab === 'paint' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Paint & Decals
           </button>
           <button
             type="button"
             onClick={() => setTab('stages')}
-            className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
               tab === 'stages' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -148,6 +228,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                   const unlocked = save.unlockedVehicles.includes(vid);
                   const selected = save.selectedVehicle === vid;
                   const canAfford = save.coins >= spec.unlockCost;
+                  const paint = save.customizations[vid] ?? DEFAULT_CUSTOMIZATIONS[vid];
 
                   return (
                     <button
@@ -178,7 +259,11 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                       </div>
 
                       <div className="flex w-full justify-center py-0.5">
-                        <VehiclePreview vehicleId={vid} className="h-12 w-24 sm:h-14 sm:w-28" />
+                        <VehiclePreview
+                          vehicleId={vid}
+                          customization={paint}
+                          className="h-12 w-24 sm:h-14 sm:w-28"
+                        />
                       </div>
 
                       <p className="text-xs leading-snug text-slate-400">{spec.tagline}</p>
@@ -264,6 +349,262 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                       </div>
                     );
                   })}
+                </div>
+              </div>
+            </div>
+          ) : tab === 'paint' ? (
+            <div className="grid grid-cols-1 gap-4 min-[620px]:grid-cols-[0.95fr_1.45fr] min-[620px]:items-start">
+              {/* Left Column: Live Studio Preview Bay */}
+              <div className="flex flex-col gap-2.5 rounded-xl border border-slate-800 bg-slate-950/75 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-bold text-white">
+                      {activeVehicle.name}
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      {DECAL_CATALOG.find((d) => d.id === activePaint.decal)?.label ?? 'Clean'} finish
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onResetCustomization(activeVehicle.id)}
+                    className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Factory</span>
+                  </button>
+                </div>
+
+                {/* Vehicle spotlight bay */}
+                <div className="relative flex flex-col items-center justify-center rounded-xl border border-slate-800/80 bg-gradient-to-b from-slate-900 to-slate-950 py-2.5 px-2 overflow-hidden">
+                  <VehiclePreview
+                    vehicleId={activeVehicle.id}
+                    customization={activePaint}
+                    className="h-20 w-40 sm:h-24 sm:w-44 relative z-10 drop-shadow-[0_8px_16px_rgba(0,0,0,0.6)]"
+                  />
+                  <div className="mt-1 h-1.5 w-36 rounded-full bg-slate-800/90" aria-hidden="true" />
+                </div>
+
+                {/* Quick unlocked vehicle switcher */}
+                <div className="flex items-center gap-1.5">
+                  {VEHICLE_ORDER.map((vid) => {
+                    const unlocked = save.unlockedVehicles.includes(vid);
+                    const selected = save.selectedVehicle === vid;
+                    const shortLabel = vid === 'jeep' ? 'Jeep' : vid === 'moto' ? 'Moto' : 'Buggy';
+                    return (
+                      <button
+                        key={vid}
+                        type="button"
+                        disabled={!unlocked}
+                        onClick={() => onSelectVehicle(vid)}
+                        className={`flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                          selected
+                            ? 'border-amber-400 bg-slate-800 text-white'
+                            : unlocked
+                            ? 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-600 hover:text-white'
+                            : 'border-slate-800/60 bg-slate-950 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        {!unlocked && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                        <span>{shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Right Column: Paint, Decal & Trim Controls */}
+              <div className="space-y-3.5">
+                {/* Body Paint Swatches */}
+                <div>
+                  <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-bold text-white">Body Paint</span>
+                    <span className="font-mono text-xs text-slate-400 uppercase tabular-nums">
+                      {activePaint.primaryColor}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {PAINT_SWATCHES.map((swatch) => {
+                      const active = activePaint.primaryColor.toUpperCase() === swatch.hex.toUpperCase();
+                      return (
+                        <button
+                          key={swatch.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateCustomization(activeVehicle.id, {
+                              primaryColor: swatch.hex,
+                            })
+                          }
+                          aria-label={`Body paint ${swatch.label}`}
+                          title={swatch.label}
+                          className={`flex h-9 w-9 items-center justify-center rounded-lg border-2 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                            active ? 'border-amber-400 scale-105' : 'border-slate-700'
+                          }`}
+                          style={{ backgroundColor: swatch.hex }}
+                        >
+                          {active && (
+                            <Check
+                              className={`h-4 w-4 ${
+                                swatch.hex === '#F1F5F9' || swatch.hex === '#EAB308'
+                                  ? 'text-slate-950'
+                                  : 'text-white'
+                              }`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                    <label
+                      className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 text-xs font-semibold text-slate-200 hover:border-slate-500"
+                      title="Pick custom body paint color"
+                    >
+                      <input
+                        type="color"
+                        value={activePaint.primaryColor}
+                        onChange={(e) =>
+                          onUpdateCustomization(activeVehicle.id, {
+                            primaryColor: e.target.value.toUpperCase(),
+                          })
+                        }
+                        aria-label="Custom body paint color"
+                        className="h-5 w-5 cursor-pointer border-0 bg-transparent p-0"
+                      />
+                      <span>Custom</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Decal Pattern Selector */}
+                <div className="border-t border-slate-800 pt-3">
+                  <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-bold text-white">Decal Pattern</span>
+                    <span className="text-xs text-slate-400">
+                      {DECAL_CATALOG.find((d) => d.id === activePaint.decal)?.label}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3">
+                    {DECAL_CATALOG.map((spec) => {
+                      const active = activePaint.decal === spec.id;
+                      return (
+                        <button
+                          key={spec.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateCustomization(activeVehicle.id, {
+                              decal: spec.id,
+                            })
+                          }
+                          className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                            active
+                              ? 'border-amber-400 bg-slate-800 text-white'
+                              : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-600 hover:text-white'
+                          }`}
+                        >
+                          <DecalPatternIcon
+                            decal={spec.id}
+                            color={activePaint.decalColor}
+                            accent={activePaint.accentColor}
+                          />
+                          <span className="truncate">{spec.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Decal Color & Suspension Trim */}
+                <div className="grid grid-cols-1 gap-3 border-t border-slate-800 pt-3 sm:grid-cols-2">
+                  <div>
+                    <span className="mb-1.5 block text-xs font-bold text-white">Decal Color</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {DECAL_TRIM_SWATCHES.map((swatch) => {
+                        const active = activePaint.decalColor.toUpperCase() === swatch.hex.toUpperCase();
+                        return (
+                          <button
+                            key={swatch.id}
+                            type="button"
+                            onClick={() =>
+                              onUpdateCustomization(activeVehicle.id, {
+                                decalColor: swatch.hex,
+                              })
+                            }
+                            aria-label={`Decal color ${swatch.label}`}
+                            title={swatch.label}
+                            className={`flex h-8 w-8 items-center justify-center rounded-lg border-2 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                              active ? 'border-amber-400 scale-105' : 'border-slate-700'
+                            }`}
+                            style={{ backgroundColor: swatch.hex }}
+                          >
+                            {active && (
+                              <Check
+                                className={`h-3.5 w-3.5 ${
+                                  swatch.hex === '#0F172A' ? 'text-white' : 'text-slate-950'
+                                }`}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                      <input
+                        type="color"
+                        value={activePaint.decalColor}
+                        onChange={(e) =>
+                          onUpdateCustomization(activeVehicle.id, {
+                            decalColor: e.target.value.toUpperCase(),
+                          })
+                        }
+                        aria-label="Custom decal color"
+                        title="Custom decal color"
+                        className="h-8 w-8 cursor-pointer rounded-lg border border-slate-700 bg-slate-950 p-0.5"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="mb-1.5 block text-xs font-bold text-white">Shocks & Trim</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {DECAL_TRIM_SWATCHES.map((swatch) => {
+                        const active = activePaint.accentColor.toUpperCase() === swatch.hex.toUpperCase();
+                        return (
+                          <button
+                            key={swatch.id}
+                            type="button"
+                            onClick={() =>
+                              onUpdateCustomization(activeVehicle.id, {
+                                accentColor: swatch.hex,
+                              })
+                            }
+                            aria-label={`Trim accent ${swatch.label}`}
+                            title={swatch.label}
+                            className={`flex h-8 w-8 items-center justify-center rounded-lg border-2 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                              active ? 'border-amber-400 scale-105' : 'border-slate-700'
+                            }`}
+                            style={{ backgroundColor: swatch.hex }}
+                          >
+                            {active && (
+                              <Check
+                                className={`h-3.5 w-3.5 ${
+                                  swatch.hex === '#0F172A' ? 'text-white' : 'text-slate-950'
+                                }`}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                      <input
+                        type="color"
+                        value={activePaint.accentColor}
+                        onChange={(e) =>
+                          onUpdateCustomization(activeVehicle.id, {
+                            accentColor: e.target.value.toUpperCase(),
+                          })
+                        }
+                        aria-label="Custom shocks and trim color"
+                        title="Custom trim color"
+                        className="h-8 w-8 cursor-pointer rounded-lg border border-slate-700 bg-slate-950 p-0.5"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -381,7 +722,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-slate-800 px-4 py-2.5 sm:px-6 sm:py-3.5">
+        <div className="flex items-center justify-between gap-3 border-t border-slate-800 px-4 py-2 sm:px-6 sm:py-3">
           <div className="text-xs text-slate-400 truncate">
             <span>{VEHICLES[save.selectedVehicle].name}</span>
             <span className="mx-2" aria-hidden="true">·</span>

@@ -1,5 +1,5 @@
 import { SoundEngine } from './audio';
-import { STAGES, VEHICLES } from './catalog';
+import { DEFAULT_CUSTOMIZATIONS, STAGES, VEHICLES } from './catalog';
 import { ParticleSystem } from './particles';
 import { PickupItem, TerrainProp, TerrainSystem } from './terrain';
 import {
@@ -10,6 +10,7 @@ import {
   StageId,
   StageSpec,
   UpgradeLevels,
+  VehicleCustomization,
   VehicleId,
   VehicleSpec,
 } from './types';
@@ -43,6 +44,7 @@ export class HillClimbEngine {
   private stage: StageSpec = STAGES.countryside;
   private vehicle: VehicleSpec = VEHICLES.jeep;
   private upgrades: UpgradeLevels = { engine: 1, suspension: 1, tires: 1, fuel: 1 };
+  private customization: VehicleCustomization = { ...DEFAULT_CUSTOMIZATIONS.jeep };
   private bestDistance = 0;
   private totalBankCoins = 0;
 
@@ -178,6 +180,7 @@ export class HillClimbEngine {
     stageId: StageId;
     vehicleId: VehicleId;
     upgrades: UpgradeLevels;
+    customization?: VehicleCustomization;
     bestDistance: number;
     totalCoins: number;
   }): void {
@@ -185,6 +188,9 @@ export class HillClimbEngine {
     this.stageId = params.stageId;
     this.vehicleId = params.vehicleId;
     this.upgrades = { ...params.upgrades };
+    this.customization = params.customization
+      ? { ...params.customization }
+      : { ...DEFAULT_CUSTOMIZATIONS[this.vehicleId] };
     this.bestDistance = params.bestDistance;
     this.totalBankCoins = params.totalCoins;
 
@@ -1721,7 +1727,7 @@ export class HillClimbEngine {
       const nx = -dy / len;
       const ny = dx / len;
       const coils = 5;
-      ctx.strokeStyle = this.vehicle.accentColor;
+      ctx.strokeStyle = this.customization.accentColor;
       ctx.lineWidth = Math.max(1.8, scale * 0.075);
       ctx.beginPath();
       for (let c = 0; c <= coils; c++) {
@@ -1818,7 +1824,7 @@ export class HillClimbEngine {
 
     // Flowing scarf
     const wave = Math.sin(this.clockTime * 14 + this.x * 2) * 0.06;
-    ctx.strokeStyle = '#F59E0B';
+    ctx.strokeStyle = this.customization.accentColor;
     ctx.lineWidth = 0.09;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -1842,6 +1848,122 @@ export class HillClimbEngine {
     ctx.beginPath();
     ctx.roundRect(0.02, -0.1, 0.21, 0.13, 0.04);
     ctx.fill();
+    ctx.restore();
+  }
+
+  private drawDecalInsideCurrentPath(
+    ctx: CanvasRenderingContext2D,
+    xMin: number,
+    xMax: number,
+    yMin: number,
+    yMax: number
+  ): void {
+    const { decal, decalColor, accentColor } = this.customization;
+    if (decal === 'none') return;
+    const w = xMax - xMin;
+    const h = yMax - yMin;
+    const midY = yMin + h * 0.5;
+
+    ctx.save();
+    ctx.clip();
+
+    if (decal === 'stripe') {
+      ctx.fillStyle = decalColor;
+      ctx.fillRect(xMin - 0.1, midY - h * 0.16, w + 0.2, h * 0.24);
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(xMin - 0.1, midY + h * 0.13, w + 0.2, h * 0.1);
+    } else if (decal === 'flames') {
+      ctx.fillStyle = decalColor;
+      ctx.beginPath();
+      ctx.moveTo(xMax, yMin + h * 0.16);
+      ctx.quadraticCurveTo(xMin + w * 0.58, yMin + h * 0.04, xMin + w * 0.18, yMin + h * 0.32);
+      ctx.quadraticCurveTo(xMin + w * 0.48, yMin + h * 0.44, xMin + w * 0.1, yMin + h * 0.6);
+      ctx.quadraticCurveTo(xMin + w * 0.48, yMin + h * 0.68, xMin + w * 0.24, yMin + h * 0.88);
+      ctx.quadraticCurveTo(xMin + w * 0.62, yMin + h * 0.88, xMax, yMin + h * 0.74);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(xMax, yMin + h * 0.32);
+      ctx.quadraticCurveTo(xMin + w * 0.66, yMin + h * 0.26, xMin + w * 0.42, yMin + h * 0.48);
+      ctx.quadraticCurveTo(xMin + w * 0.62, yMin + h * 0.66, xMax, yMin + h * 0.58);
+      ctx.closePath();
+      ctx.fill();
+    } else if (decal === 'lightning') {
+      ctx.fillStyle = decalColor;
+      ctx.beginPath();
+      ctx.moveTo(xMin + w * 0.12, yMin + h * 0.74);
+      ctx.lineTo(xMin + w * 0.47, yMin + h * 0.16);
+      ctx.lineTo(xMin + w * 0.52, yMin + h * 0.45);
+      ctx.lineTo(xMin + w * 0.9, yMin + h * 0.18);
+      ctx.lineTo(xMin + w * 0.55, yMin + h * 0.82);
+      ctx.lineTo(xMin + w * 0.5, yMin + h * 0.54);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(xMin + w * 0.24, yMin + h * 0.72);
+      ctx.lineTo(xMin + w * 0.49, yMin + h * 0.3);
+      ctx.lineTo(xMin + w * 0.53, yMin + h * 0.5);
+      ctx.lineTo(xMin + w * 0.78, yMin + h * 0.32);
+      ctx.lineTo(xMin + w * 0.54, yMin + h * 0.72);
+      ctx.lineTo(xMin + w * 0.5, yMin + h * 0.54);
+      ctx.closePath();
+      ctx.fill();
+    } else if (decal === 'checkered') {
+      const cols = 8;
+      const cellW = w / cols;
+      const cellH = h * 0.22;
+      const startY = midY - cellH;
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < 2; r++) {
+          ctx.fillStyle = (c + r) % 2 === 0 ? decalColor : accentColor;
+          ctx.globalAlpha = (c + r) % 2 === 0 ? 0.95 : 0.45;
+          ctx.fillRect(xMin + c * cellW, startY + r * cellH, cellW + 0.01, cellH);
+        }
+      }
+      ctx.globalAlpha = 1;
+    } else if (decal === 'camo') {
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = decalColor;
+      ctx.beginPath();
+      ctx.moveTo(xMin + w * 0.06, yMin + h * 0.16);
+      ctx.lineTo(xMin + w * 0.35, yMin + h * 0.06);
+      ctx.lineTo(xMin + w * 0.43, yMin + h * 0.45);
+      ctx.lineTo(xMin + w * 0.15, yMin + h * 0.58);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(xMin + w * 0.48, yMin + h * 0.26);
+      ctx.lineTo(xMin + w * 0.75, yMin + h * 0.12);
+      ctx.lineTo(xMin + w * 0.83, yMin + h * 0.56);
+      ctx.lineTo(xMin + w * 0.56, yMin + h * 0.7);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = decalColor;
+      ctx.beginPath();
+      ctx.moveTo(xMin + w * 0.26, yMin + h * 0.56);
+      ctx.lineTo(xMin + w * 0.54, yMin + h * 0.48);
+      ctx.lineTo(xMin + w * 0.58, yMin + h * 0.94);
+      ctx.lineTo(xMin + w * 0.24, yMin + h * 0.92);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(xMin + w * 0.72, yMin + h * 0.54);
+      ctx.lineTo(xMin + w * 0.98, yMin + h * 0.38);
+      ctx.lineTo(xMin + w * 0.96, yMin + h * 0.88);
+      ctx.lineTo(xMin + w * 0.68, yMin + h * 0.9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
     ctx.restore();
   }
 
@@ -1869,25 +1991,28 @@ export class HillClimbEngine {
     ctx.stroke();
 
     // Main Jeep body
-    ctx.fillStyle = this.vehicle.primaryColor;
+    const traceJeepBody = () => {
+      ctx.beginPath();
+      ctx.moveTo(-1.44, -0.1);
+      ctx.lineTo(-1.38, -0.52);
+      ctx.lineTo(0.32, -0.52);
+      ctx.lineTo(0.45, -0.56);
+      ctx.lineTo(1.38, -0.46);
+      ctx.lineTo(1.48, -0.1);
+      ctx.lineTo(1.36, 0.12);
+      ctx.lineTo(-1.38, 0.12);
+      ctx.closePath();
+    };
+
+    traceJeepBody();
+    ctx.fillStyle = this.customization.primaryColor;
+    ctx.fill();
+    this.drawDecalInsideCurrentPath(ctx, -1.44, 1.48, -0.56, 0.12);
+
+    traceJeepBody();
     ctx.strokeStyle = '#1E293B';
     ctx.lineWidth = 0.065;
-    ctx.beginPath();
-    ctx.moveTo(-1.44, -0.1);
-    ctx.lineTo(-1.38, -0.52);
-    ctx.lineTo(0.32, -0.52);
-    ctx.lineTo(0.45, -0.56);
-    ctx.lineTo(1.38, -0.46);
-    ctx.lineTo(1.48, -0.1);
-    ctx.lineTo(1.36, 0.12);
-    ctx.lineTo(-1.38, 0.12);
-    ctx.closePath();
-    ctx.fill();
     ctx.stroke();
-
-    // Racing stripe
-    ctx.fillStyle = this.vehicle.secondaryColor;
-    ctx.fillRect(-1.25, -0.3, 2.52, 0.12);
 
     // Headlight
     ctx.fillStyle = '#FEF08A';
@@ -1924,18 +2049,25 @@ export class HillClimbEngine {
     ctx.stroke();
 
     // Tank & fairings
-    ctx.fillStyle = this.vehicle.primaryColor;
+    const traceMotoBody = () => {
+      ctx.beginPath();
+      ctx.moveTo(-0.92, -0.44);
+      ctx.lineTo(-0.22, -0.56);
+      ctx.lineTo(0.28, -0.78);
+      ctx.lineTo(0.75, -0.62);
+      ctx.lineTo(0.45, -0.22);
+      ctx.lineTo(-0.55, -0.24);
+      ctx.closePath();
+    };
+
+    traceMotoBody();
+    ctx.fillStyle = this.customization.primaryColor;
+    ctx.fill();
+    this.drawDecalInsideCurrentPath(ctx, -0.92, 0.75, -0.78, -0.22);
+
+    traceMotoBody();
     ctx.strokeStyle = '#0F172A';
     ctx.lineWidth = 0.06;
-    ctx.beginPath();
-    ctx.moveTo(-0.92, -0.44);
-    ctx.lineTo(-0.22, -0.56);
-    ctx.lineTo(0.28, -0.78);
-    ctx.lineTo(0.75, -0.62);
-    ctx.lineTo(0.45, -0.22);
-    ctx.lineTo(-0.55, -0.24);
-    ctx.closePath();
-    ctx.fill();
     ctx.stroke();
 
     // Handlebars
@@ -1962,7 +2094,7 @@ export class HillClimbEngine {
     ctx.stroke();
 
     // Rear spoiler wing
-    ctx.fillStyle = this.vehicle.accentColor;
+    ctx.fillStyle = this.customization.accentColor;
     ctx.beginPath();
     ctx.moveTo(-1.55, -0.88);
     ctx.lineTo(-1.05, -0.82);
@@ -1972,29 +2104,26 @@ export class HillClimbEngine {
     ctx.fill();
 
     // Sleek wedge body
-    ctx.fillStyle = this.vehicle.primaryColor;
+    const traceBuggyBody = () => {
+      ctx.beginPath();
+      ctx.moveTo(-1.48, -0.05);
+      ctx.lineTo(-1.32, -0.52);
+      ctx.lineTo(0.25, -0.48);
+      ctx.lineTo(1.56, -0.22);
+      ctx.lineTo(1.48, 0.08);
+      ctx.lineTo(-1.42, 0.12);
+      ctx.closePath();
+    };
+
+    traceBuggyBody();
+    ctx.fillStyle = this.customization.primaryColor;
+    ctx.fill();
+    this.drawDecalInsideCurrentPath(ctx, -1.48, 1.56, -0.52, 0.12);
+
+    traceBuggyBody();
     ctx.strokeStyle = '#0F172A';
     ctx.lineWidth = 0.065;
-    ctx.beginPath();
-    ctx.moveTo(-1.48, -0.05);
-    ctx.lineTo(-1.32, -0.52);
-    ctx.lineTo(0.25, -0.48);
-    ctx.lineTo(1.56, -0.22);
-    ctx.lineTo(1.48, 0.08);
-    ctx.lineTo(-1.42, 0.12);
-    ctx.closePath();
-    ctx.fill();
     ctx.stroke();
-
-    // Accent hood stripe
-    ctx.fillStyle = this.vehicle.accentColor;
-    ctx.beginPath();
-    ctx.moveTo(0.3, -0.36);
-    ctx.lineTo(1.38, -0.2);
-    ctx.lineTo(1.34, -0.08);
-    ctx.lineTo(0.3, -0.2);
-    ctx.closePath();
-    ctx.fill();
   }
 
   private drawWheel(
@@ -2046,7 +2175,7 @@ export class HillClimbEngine {
     }
 
     // Center hub bolt
-    ctx.fillStyle = this.vehicle.primaryColor;
+    ctx.fillStyle = this.customization.primaryColor;
     ctx.beginPath();
     ctx.arc(0, 0, radiusPx * 0.18, 0, Math.PI * 2);
     ctx.fill();

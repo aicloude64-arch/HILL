@@ -1,3 +1,4 @@
+import { DEFAULT_CUSTOMIZATIONS } from './catalog';
 import {
   AchievementsState,
   AudioSettings,
@@ -7,6 +8,8 @@ import {
   SaveData,
   StageId,
   UpgradeLevels,
+  VehicleCustomization,
+  VehicleDecalId,
   VehicleId,
 } from './types';
 
@@ -51,6 +54,32 @@ function clampUnit(value: unknown, fallback: number): number {
   return Math.max(0, Math.min(1, Math.round(value * 100) / 100));
 }
 
+const VALID_DECALS = new Set<VehicleDecalId>([
+  'none',
+  'stripe',
+  'flames',
+  'lightning',
+  'checkered',
+  'camo',
+]);
+
+function sanitizeHexColor(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  return /^#[0-9a-fA-F]{6}$/.test(value.trim()) ? value.trim().toUpperCase() : fallback;
+}
+
+function sanitizeCustomization(
+  raw: Partial<VehicleCustomization> | undefined,
+  fallback: VehicleCustomization
+): VehicleCustomization {
+  return {
+    primaryColor: sanitizeHexColor(raw?.primaryColor, fallback.primaryColor),
+    accentColor: sanitizeHexColor(raw?.accentColor, fallback.accentColor),
+    decal: raw?.decal && VALID_DECALS.has(raw.decal) ? raw.decal : fallback.decal,
+    decalColor: sanitizeHexColor(raw?.decalColor, fallback.decalColor),
+  };
+}
+
 export function createDefaultSave(): SaveData {
   return {
     coins: 200,
@@ -63,6 +92,11 @@ export function createDefaultSave(): SaveData {
       jeep: { ...DEFAULT_UPGRADES },
       moto: { ...DEFAULT_UPGRADES },
       buggy: { ...DEFAULT_UPGRADES },
+    },
+    customizations: {
+      jeep: { ...DEFAULT_CUSTOMIZATIONS.jeep },
+      moto: { ...DEFAULT_CUSTOMIZATIONS.moto },
+      buggy: { ...DEFAULT_CUSTOMIZATIONS.buggy },
     },
     bestDistances: {
       countryside: 0,
@@ -122,6 +156,11 @@ export function loadSave(): SaveData {
         jeep: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.jeep ?? {}) },
         moto: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.moto ?? {}) },
         buggy: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.buggy ?? {}) },
+      },
+      customizations: {
+        jeep: sanitizeCustomization(parsed.customizations?.jeep, DEFAULT_CUSTOMIZATIONS.jeep),
+        moto: sanitizeCustomization(parsed.customizations?.moto, DEFAULT_CUSTOMIZATIONS.moto),
+        buggy: sanitizeCustomization(parsed.customizations?.buggy, DEFAULT_CUSTOMIZATIONS.buggy),
       },
       bestDistances,
       dailyReward: {

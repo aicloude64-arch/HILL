@@ -15,7 +15,13 @@ import {
   getUnlockedAchievementsCount,
 } from './game/achievements';
 import { SoundEngine } from './game/audio';
-import { getUpgradeCost, MAX_UPGRADE_LEVEL, STAGES, VEHICLES } from './game/catalog';
+import {
+  DEFAULT_CUSTOMIZATIONS,
+  getUpgradeCost,
+  MAX_UPGRADE_LEVEL,
+  STAGES,
+  VEHICLES,
+} from './game/catalog';
 import { applyDailyRewardClaim, getDailyRewardStatus, getLocalDateKey } from './game/dailyRewards';
 import { HillClimbEngine } from './game/engine';
 import {
@@ -36,6 +42,7 @@ import {
   SaveData,
   StageId,
   UpgradeKey,
+  VehicleCustomization,
   VehicleId,
 } from './game/types';
 
@@ -183,6 +190,7 @@ export default function App() {
       stageId: save.selectedStage,
       vehicleId: save.selectedVehicle,
       upgrades: save.upgrades[save.selectedVehicle],
+      customization: save.customizations[save.selectedVehicle],
       bestDistance: save.bestDistances[save.selectedStage] ?? 0,
       totalCoins: save.coins,
     });
@@ -247,6 +255,7 @@ export default function App() {
       stageId: save.selectedStage,
       vehicleId: save.selectedVehicle,
       upgrades: save.upgrades[save.selectedVehicle],
+      customization: save.customizations[save.selectedVehicle],
       bestDistance: save.bestDistances[save.selectedStage] ?? 0,
       totalCoins: save.coins,
     });
@@ -573,6 +582,32 @@ export default function App() {
     soundRef.current?.playFuel();
   };
 
+  const handleUpdateCustomization = (
+    vehicleId: VehicleId,
+    patch: Partial<VehicleCustomization>
+  ) => {
+    setSave((prev) => ({
+      ...prev,
+      customizations: {
+        ...prev.customizations,
+        [vehicleId]: {
+          ...prev.customizations[vehicleId],
+          ...patch,
+        },
+      },
+    }));
+  };
+
+  const handleResetCustomization = (vehicleId: VehicleId) => {
+    setSave((prev) => ({
+      ...prev,
+      customizations: {
+        ...prev.customizations,
+        [vehicleId]: { ...DEFAULT_CUSTOMIZATIONS[vehicleId] },
+      },
+    }));
+  };
+
   const currentStage = STAGES[save.selectedStage];
   const currentVehicle = VEHICLES[save.selectedVehicle];
   const stageBest = save.bestDistances[save.selectedStage] ?? 0;
@@ -773,6 +808,8 @@ export default function App() {
           onUnlockStage={handleUnlockStage}
           onUpgrade={handleUpgrade}
           onUpgradeWithFreePart={handleUpgradeWithFreePart}
+          onUpdateCustomization={handleUpdateCustomization}
+          onResetCustomization={handleResetCustomization}
           onStartDrive={handleStartRun}
         />
       )}

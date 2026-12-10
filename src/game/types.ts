@@ -6,6 +6,15 @@ export type WeatherKind = 'breeze' | 'dust' | 'snow' | 'cosmic';
 
 export type VehicleId = 'jeep' | 'moto' | 'buggy';
 
+export type VehicleDecalId = 'none' | 'stripe' | 'flames' | 'lightning' | 'checkered' | 'camo';
+
+export interface VehicleCustomization {
+  primaryColor: string;
+  accentColor: string;
+  decal: VehicleDecalId;
+  decalColor: string;
+}
+
 export type UpgradeKey = 'engine' | 'suspension' | 'tires' | 'fuel';
 
 export type UpgradeLevels = Record<UpgradeKey, number>;
@@ -98,6 +107,7 @@ export interface SaveData {
   unlockedStages: StageId[];
   unlockedVehicles: VehicleId[];
   upgrades: Record<VehicleId, UpgradeLevels>;
+  customizations: Record<VehicleId, VehicleCustomization>;
   bestDistances: Record<StageId, number>;
   dailyReward: DailyRewardState;
   dailyQuests: DailyQuestsState;

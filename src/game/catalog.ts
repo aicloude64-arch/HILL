@@ -130,6 +130,70 @@ export const VEHICLES: Record<VehicleId, VehicleSpec> = {
 
 export const VEHICLE_ORDER: VehicleId[] = ['jeep', 'moto', 'buggy'];
 
+export interface ColorSwatch {
+  id: string;
+  label: string;
+  hex: string;
+}
+
+export const PAINT_SWATCHES: ColorSwatch[] = [
+  { id: 'crimson', label: 'Trail Crimson', hex: '#E13B2B' },
+  { id: 'cobalt', label: 'Cobalt Blue', hex: '#2563EB' },
+  { id: 'blaze', label: 'Apex Orange', hex: '#EA580C' },
+  { id: 'emerald', label: 'Summit Green', hex: '#10B981' },
+  { id: 'solar', label: 'Solar Gold', hex: '#EAB308' },
+  { id: 'glacier', label: 'Glacier White', hex: '#F1F5F9' },
+  { id: 'slate', label: 'Stealth Slate', hex: '#334155' },
+  { id: 'violet', label: 'Ridge Violet', hex: '#9333EA' },
+];
+
+export const DECAL_TRIM_SWATCHES: ColorSwatch[] = [
+  { id: 'cream', label: 'Rally Cream', hex: '#F5EFE6' },
+  { id: 'amber', label: 'Amber Gold', hex: '#FACC15' },
+  { id: 'sky', label: 'Glacier Cyan', hex: '#38BDF8' },
+  { id: 'carbon', label: 'Carbon Black', hex: '#0F172A' },
+  { id: 'signal', label: 'Signal Red', hex: '#EF4444' },
+  { id: 'lime', label: 'Acid Lime', hex: '#84CC16' },
+];
+
+export interface DecalSpec {
+  id: 'none' | 'stripe' | 'flames' | 'lightning' | 'checkered' | 'camo';
+  label: string;
+}
+
+export const DECAL_CATALOG: DecalSpec[] = [
+  { id: 'none', label: 'Clean' },
+  { id: 'stripe', label: 'Twin Stripe' },
+  { id: 'flames', label: 'Blaze Flames' },
+  { id: 'lightning', label: 'Volt Bolt' },
+  { id: 'checkered', label: 'Checkers' },
+  { id: 'camo', label: 'Ridge Camo' },
+];
+
+export const DEFAULT_CUSTOMIZATIONS: Record<
+  VehicleId,
+  { primaryColor: string; accentColor: string; decal: DecalSpec['id']; decalColor: string }
+> = {
+  jeep: {
+    primaryColor: VEHICLES.jeep.primaryColor,
+    accentColor: VEHICLES.jeep.accentColor,
+    decal: 'stripe',
+    decalColor: VEHICLES.jeep.secondaryColor,
+  },
+  moto: {
+    primaryColor: VEHICLES.moto.primaryColor,
+    accentColor: VEHICLES.moto.accentColor,
+    decal: 'lightning',
+    decalColor: VEHICLES.moto.secondaryColor,
+  },
+  buggy: {
+    primaryColor: VEHICLES.buggy.primaryColor,
+    accentColor: VEHICLES.buggy.accentColor,
+    decal: 'flames',
+    decalColor: VEHICLES.buggy.secondaryColor,
+  },
+};
+
 export const STAGES: Record<StageId, StageSpec> = {
   countryside: {
     id: 'countryside',
