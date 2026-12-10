@@ -21,3 +21,4 @@ Anyone can download the latest Android APK directly from the **Releases** sectio
 ## Automatic APK Builds
 
 Every push to `main` or `master` (or manual run via **Actions -> Build Android APK -> Run workflow**) automatically builds `CrestlineClimb.apk` and publishes it to the **Latest** GitHub Release.
+ 
