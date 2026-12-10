@@ -1,7 +1,7 @@
 import React from 'react';
-import { SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal, Trophy } from 'lucide-react';
 import { STAGES, VEHICLES } from '../game/catalog';
-import { DailyQuestSpec, GameState, RunSummary, StageId, VehicleId } from '../game/types';
+import { AchievementSpec, DailyQuestSpec, GameState, RunSummary, StageId, VehicleId } from '../game/types';
 
 interface EndModalProps {
   mode: Extract<GameState, 'PAUSED' | 'GAME_OVER'>;
@@ -11,10 +11,13 @@ interface EndModalProps {
   isTouchDevice: boolean;
   readyQuestsCount: number;
   completedQuests: DailyQuestSpec[];
+  readyTrophiesCount: number;
+  unlockedTrophies: AchievementSpec[];
   onResume: () => void;
   onRestart: () => void;
   onOpenGarage: () => void;
   onOpenQuests: () => void;
+  onOpenTrophies: () => void;
   onOpenAudio: () => void;
   onBackToTitle: () => void;
 }
@@ -27,10 +30,13 @@ export const EndModal: React.FC<EndModalProps> = ({
   isTouchDevice,
   readyQuestsCount,
   completedQuests,
+  readyTrophiesCount,
+  unlockedTrophies,
   onResume,
   onRestart,
   onOpenGarage,
   onOpenQuests,
+  onOpenTrophies,
   onOpenAudio,
   onBackToTitle,
 }) => {
@@ -113,6 +119,11 @@ export const EndModal: React.FC<EndModalProps> = ({
                     Quest Complete: {completedQuests.map((q) => q.title).join(', ')}
                   </p>
                 )}
+                {unlockedTrophies.length > 0 && (
+                  <p className="text-xs font-semibold text-amber-300 truncate">
+                    Trophy Unlocked: {unlockedTrophies.map((t) => t.title).join(', ')}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -134,6 +145,15 @@ export const EndModal: React.FC<EndModalProps> = ({
                   Daily Quests · {readyQuestsCount} Ready
                 </button>
               )}
+              {readyTrophiesCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenTrophies}
+                  className="w-full whitespace-nowrap rounded-xl border border-amber-400 bg-amber-950/60 px-4 py-2 text-sm font-bold text-amber-200 transition-colors hover:bg-amber-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                >
+                  Trophy Room · {readyTrophiesCount} Ready
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenGarage}
@@ -152,7 +172,7 @@ export const EndModal: React.FC<EndModalProps> = ({
           </div>
         ) : (
           <>
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-slate-400">
                   {STAGES[stageId].name} · {VEHICLES[vehicleId].name}
@@ -161,15 +181,26 @@ export const EndModal: React.FC<EndModalProps> = ({
                   Paused
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={onOpenAudio}
-                aria-label="Audio settings"
-                className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              >
-                <SlidersHorizontal className="h-4 w-4 text-amber-400" aria-hidden="true" />
-                <span>Audio</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={onOpenTrophies}
+                  aria-label="Trophy room"
+                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                >
+                  <Trophy className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                  <span>Trophies</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenAudio}
+                  aria-label="Audio settings"
+                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                >
+                  <SlidersHorizontal className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                  <span>Audio</span>
+                </button>
+              </div>
             </div>
             <p className="mt-1.5 text-xs sm:text-sm text-slate-400">
               {isTouchDevice

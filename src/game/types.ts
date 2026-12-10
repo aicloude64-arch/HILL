@@ -57,6 +57,31 @@ export interface DailyQuestsState {
   totalCompleted: number;
 }
 
+export type AchievementCategory = 'Distance' | 'Flips' | 'Upgrades';
+
+export type AchievementTier = 'Bronze' | 'Silver' | 'Gold';
+
+export interface AchievementSpec {
+  id: string;
+  category: AchievementCategory;
+  tier: AchievementTier;
+  title: string;
+  description: string;
+  target: number;
+  unit: string;
+  rewardCoins: number;
+  rewardFreeParts: number;
+}
+
+export interface CareerStats {
+  totalDistance: number;
+  totalFlips: number;
+}
+
+export interface AchievementsState {
+  claimedIds: string[];
+}
+
 export interface AudioSettings {
   engineVolume: number;
   suspensionVolume: number;
@@ -74,6 +99,8 @@ export interface SaveData {
   bestDistances: Record<StageId, number>;
   dailyReward: DailyRewardState;
   dailyQuests: DailyQuestsState;
+  careerStats: CareerStats;
+  achievements: AchievementsState;
   audioSettings: AudioSettings;
   muted: boolean;
 }

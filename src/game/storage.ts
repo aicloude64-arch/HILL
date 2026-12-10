@@ -1,4 +1,14 @@
-import { AudioSettings, DailyQuestsState, DailyRewardState, SaveData, StageId, UpgradeLevels, VehicleId } from './types';
+import {
+  AchievementsState,
+  AudioSettings,
+  CareerStats,
+  DailyQuestsState,
+  DailyRewardState,
+  SaveData,
+  StageId,
+  UpgradeLevels,
+  VehicleId,
+} from './types';
 
 const STORAGE_KEY = 'crestline_climb_save_v1';
 
@@ -19,6 +29,15 @@ const DEFAULT_DAILY_QUESTS: DailyQuestsState = {
   dateKey: null,
   quests: [],
   totalCompleted: 0,
+};
+
+const DEFAULT_CAREER_STATS: CareerStats = {
+  totalDistance: 0,
+  totalFlips: 0,
+};
+
+const DEFAULT_ACHIEVEMENTS: AchievementsState = {
+  claimedIds: [],
 };
 
 export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
@@ -52,6 +71,8 @@ export function createDefaultSave(): SaveData {
     },
     dailyReward: { ...DEFAULT_DAILY_REWARD },
     dailyQuests: { ...DEFAULT_DAILY_QUESTS },
+    careerStats: { ...DEFAULT_CAREER_STATS },
+    achievements: { claimedIds: [] },
     audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
     muted: false,
   };
@@ -74,6 +95,16 @@ export function loadSave(): SaveData {
     const validDateKey = (v: unknown): v is string =>
       typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
+    const rawCareer = parsed.careerStats;
+    const rawAchievements = parsed.achievements;
+    const bestDistances = {
+      countryside: parsed.bestDistances?.countryside ?? 0,
+      canyon: parsed.bestDistances?.canyon ?? 0,
+      moon: parsed.bestDistances?.moon ?? 0,
+    };
+    const fallbackCareerDist =
+      bestDistances.countryside + bestDistances.canyon + bestDistances.moon;
+
     return {
       coins: typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : fallback.coins,
       freeParts: typeof parsed.freeParts === 'number' && Number.isFinite(parsed.freeParts) ? Math.max(0, Math.floor(parsed.freeParts)) : fallback.freeParts,
@@ -90,11 +121,7 @@ export function loadSave(): SaveData {
         moto: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.moto ?? {}) },
         buggy: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.buggy ?? {}) },
       },
-      bestDistances: {
-        countryside: parsed.bestDistances?.countryside ?? 0,
-        canyon: parsed.bestDistances?.canyon ?? 0,
-        moon: parsed.bestDistances?.moon ?? 0,
-      },
+      bestDistances,
       dailyReward: {
         streak:
           typeof rawDaily?.streak === 'number' && Number.isFinite(rawDaily.streak)
@@ -127,6 +154,21 @@ export function loadSave(): SaveData {
           typeof rawQuests?.totalCompleted === 'number' && Number.isFinite(rawQuests.totalCompleted)
             ? Math.max(0, Math.floor(rawQuests.totalCompleted))
             : 0,
+      },
+      careerStats: {
+        totalDistance:
+          typeof rawCareer?.totalDistance === 'number' && Number.isFinite(rawCareer.totalDistance)
+            ? Math.max(fallbackCareerDist, Math.floor(rawCareer.totalDistance))
+            : fallbackCareerDist,
+        totalFlips:
+          typeof rawCareer?.totalFlips === 'number' && Number.isFinite(rawCareer.totalFlips)
+            ? Math.max(0, Math.floor(rawCareer.totalFlips))
+            : 0,
+      },
+      achievements: {
+        claimedIds: Array.isArray(rawAchievements?.claimedIds)
+          ? rawAchievements.claimedIds.filter((id): id is string => typeof id === 'string')
+          : [...DEFAULT_ACHIEVEMENTS.claimedIds],
       },
       audioSettings: {
         engineVolume: clampUnit(parsed.audioSettings?.engineVolume, fallback.audioSettings.engineVolume),

@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Gift, SlidersHorizontal, Target, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Gift, SlidersHorizontal, Target, Trophy, Volume2, VolumeX, Wrench } from 'lucide-react';
 import { AudioSettingsModal } from './components/AudioSettingsModal';
 import { DailyModalTab, DailyRewardModal } from './components/DailyRewardModal';
 import { EndModal } from './components/EndModal';
 import { GarageModal } from './components/GarageModal';
 import { HudOverlay } from './components/HudOverlay';
 import { TitleLockup } from './components/TitleLockup';
+import { TrophyRoomModal } from './components/TrophyRoomModal';
+import {
+  claimAchievementReward,
+  getHydratedAchievements,
+  getNewlyUnlockedAchievements,
+  getReadyAchievementsCount,
+  getUnlockedAchievementsCount,
+} from './game/achievements';
 import { SoundEngine } from './game/audio';
 import { getUpgradeCost, MAX_UPGRADE_LEVEL, STAGES, VEHICLES } from './game/catalog';
 import { applyDailyRewardClaim, getDailyRewardStatus, getLocalDateKey } from './game/dailyRewards';
@@ -18,6 +26,7 @@ import {
 } from './game/quests';
 import { DEFAULT_AUDIO_SETTINGS, loadSave, writeSave } from './game/storage';
 import {
+  AchievementSpec,
   AudioSettings,
   DailyQuestSpec,
   DailyRewardSpec,
@@ -74,12 +83,15 @@ export default function App() {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [garageOpen, setGarageOpen] = useState(false);
   const [dailyOpen, setDailyOpen] = useState(false);
+  const [trophyOpen, setTrophyOpen] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
   const [dailyTab, setDailyTab] = useState<DailyModalTab>('quests');
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
   const [justClaimedLogin, setJustClaimedLogin] = useState<DailyRewardSpec | null>(null);
   const [justClaimedQuest, setJustClaimedQuest] = useState<DailyQuestSpec | null>(null);
+  const [justClaimedTrophy, setJustClaimedTrophy] = useState<AchievementSpec | null>(null);
   const [runCompletedQuests, setRunCompletedQuests] = useState<DailyQuestSpec[]>([]);
+  const [runUnlockedTrophies, setRunUnlockedTrophies] = useState<AchievementSpec[]>([]);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => detectTouchDevice());
@@ -117,7 +129,9 @@ export default function App() {
   const gameStateRef = useRef<GameState>('TITLE_MENU');
   const garageOpenRef = useRef(false);
   const dailyOpenRef = useRef(false);
+  const trophyOpenRef = useRef(false);
   const audioOpenRef = useRef(false);
+  const saveRef = useRef(save);
   const dailyQuestsRef = useRef(save.dailyQuests);
 
   useEffect(() => {
@@ -133,12 +147,17 @@ export default function App() {
   }, [dailyOpen]);
 
   useEffect(() => {
+    trophyOpenRef.current = trophyOpen;
+  }, [trophyOpen]);
+
+  useEffect(() => {
     audioOpenRef.current = audioOpen;
   }, [audioOpen]);
 
   useEffect(() => {
+    saveRef.current = save;
     dailyQuestsRef.current = save.dailyQuests;
-  }, [save.dailyQuests]);
+  }, [save]);
 
   const syncEngineInputs = useCallback(() => {
     engineRef.current?.setInputs(
@@ -191,7 +210,17 @@ export default function App() {
         const key = getLocalDateKey();
         setTodayKey(key);
         const { newlyCompleted } = applyRunToDailyQuests(dailyQuestsRef.current, summary, key);
+        const prevSnap = saveRef.current;
+        const previewNextSave: SaveData = {
+          ...prevSnap,
+          careerStats: {
+            totalDistance: prevSnap.careerStats.totalDistance + summary.distance,
+            totalFlips: prevSnap.careerStats.totalFlips + summary.flips,
+          },
+        };
+        const newlyUnlocked = getNewlyUnlockedAchievements(prevSnap, previewNextSave);
         setRunCompletedQuests(newlyCompleted);
+        setRunUnlockedTrophies(newlyUnlocked);
         setRunSummary(summary);
         setGameState('GAME_OVER');
         setSave((prev) => {
@@ -205,6 +234,10 @@ export default function App() {
               [summary.stageId]: nextBest,
             },
             dailyQuests: updatedQuests,
+            careerStats: {
+              totalDistance: prev.careerStats.totalDistance + summary.distance,
+              totalFlips: prev.careerStats.totalFlips + summary.flips,
+            },
           };
         });
       },
@@ -244,10 +277,13 @@ export default function App() {
   const handleStartRun = useCallback(() => {
     setGarageOpen(false);
     setDailyOpen(false);
+    setTrophyOpen(false);
     setAudioOpen(false);
     setJustClaimedLogin(null);
     setJustClaimedQuest(null);
+    setJustClaimedTrophy(null);
     setRunCompletedQuests([]);
+    setRunUnlockedTrophies([]);
     setRunSummary(null);
     clearHeldInputs();
     setGameState('PLAYING');
@@ -264,6 +300,7 @@ export default function App() {
   const handleResume = useCallback(() => {
     if (gameStateRef.current !== 'PAUSED') return;
     clearHeldInputs();
+    setTrophyOpen(false);
     setAudioOpen(false);
     setGameState('PLAYING');
     engineRef.current?.setState('PLAYING');
@@ -273,11 +310,14 @@ export default function App() {
     clearHeldInputs();
     setRunSummary(null);
     setRunCompletedQuests([]);
+    setRunUnlockedTrophies([]);
     setGarageOpen(false);
     setDailyOpen(false);
+    setTrophyOpen(false);
     setAudioOpen(false);
     setJustClaimedLogin(null);
     setJustClaimedQuest(null);
+    setJustClaimedTrophy(null);
     setGameState('TITLE_MENU');
     engineRef.current?.setState('TITLE_MENU');
   }, [clearHeldInputs]);
@@ -329,6 +369,22 @@ export default function App() {
     [save]
   );
 
+  const handleOpenTrophies = useCallback(() => {
+    setJustClaimedTrophy(null);
+    setTrophyOpen(true);
+  }, []);
+
+  const handleClaimTrophy = useCallback(
+    (achievementId: string) => {
+      const result = claimAchievementReward(save, achievementId);
+      if (!result) return;
+      setSave(result.nextSave);
+      setJustClaimedTrophy(result.claimedSpec);
+      soundRef.current?.playStunt();
+    },
+    [save]
+  );
+
   // Keyboard controls + blur safety
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -342,6 +398,9 @@ export default function App() {
         e.preventDefault();
         if (audioOpenRef.current) {
           setAudioOpen(false);
+        } else if (trophyOpenRef.current) {
+          setTrophyOpen(false);
+          setJustClaimedTrophy(null);
         } else if (dailyOpenRef.current) {
           setDailyOpen(false);
           setJustClaimedLogin(null);
@@ -356,7 +415,7 @@ export default function App() {
         return;
       }
 
-      if (garageOpenRef.current || dailyOpenRef.current || audioOpenRef.current) return;
+      if (garageOpenRef.current || dailyOpenRef.current || trophyOpenRef.current || audioOpenRef.current) return;
 
       if (e.code === 'Enter' || e.code === 'Space') {
         if (gameStateRef.current === 'TITLE_MENU' || gameStateRef.current === 'GAME_OVER') {
@@ -520,6 +579,9 @@ export default function App() {
   const dailyStatus = getDailyRewardStatus(save.dailyReward, todayKey);
   const dailyQuests = getHydratedDailyQuests(save.dailyQuests, todayKey);
   const readyQuestsCount = getReadyQuestsCount(save.dailyQuests, todayKey);
+  const achievements = getHydratedAchievements(save);
+  const readyTrophiesCount = getReadyAchievementsCount(save);
+  const unlockedTrophiesCount = getUnlockedAchievementsCount(save);
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 select-none">
@@ -529,7 +591,7 @@ export default function App() {
       </div>
 
       {/* TITLE SCREEN OVERLAY — positioned cleanly in upper calm sky space */}
-      {gameState === 'TITLE_MENU' && !garageOpen && !dailyOpen && !audioOpen && (
+      {gameState === 'TITLE_MENU' && !garageOpen && !dailyOpen && !trophyOpen && !audioOpen && (
         <div
           className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-8"
           style={{
@@ -598,7 +660,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleOpenDailyHub('login')}
-                  className={`flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border px-4 py-3 text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     dailyStatus.canClaimToday
                       ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
                       : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-800'
@@ -606,6 +668,22 @@ export default function App() {
                 >
                   <Gift className={`h-4 w-4 ${dailyStatus.canClaimToday ? 'text-emerald-300' : 'text-amber-400'}`} />
                   <span>{dailyStatus.canClaimToday ? 'Daily Login · Ready' : 'Daily Login'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenTrophies}
+                  className={`flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                    readyTrophiesCount > 0
+                      ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
+                      : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-800'
+                  }`}
+                >
+                  <Trophy className={`h-4 w-4 ${readyTrophiesCount > 0 ? 'text-emerald-300' : 'text-amber-400'}`} />
+                  <span className="tabular-nums">
+                    {readyTrophiesCount > 0
+                      ? `Trophies · ${readyTrophiesCount} Ready`
+                      : `Trophies · ${unlockedTrophiesCount}/${achievements.length}`}
+                  </span>
                 </button>
               </div>
             </div>
@@ -669,7 +747,7 @@ export default function App() {
       )}
 
       {/* PAUSE & GAME OVER MODALS */}
-      {(gameState === 'PAUSED' || gameState === 'GAME_OVER') && !garageOpen && !dailyOpen && !audioOpen && (
+      {(gameState === 'PAUSED' || gameState === 'GAME_OVER') && !garageOpen && !dailyOpen && !trophyOpen && !audioOpen && (
         <EndModal
           mode={gameState}
           summary={runSummary}
@@ -678,10 +756,13 @@ export default function App() {
           isTouchDevice={isTouchDevice}
           readyQuestsCount={readyQuestsCount}
           completedQuests={runCompletedQuests}
+          readyTrophiesCount={readyTrophiesCount}
+          unlockedTrophies={runUnlockedTrophies}
           onResume={handleResume}
           onRestart={handleStartRun}
           onOpenGarage={() => setGarageOpen(true)}
           onOpenQuests={() => handleOpenDailyHub('quests')}
+          onOpenTrophies={handleOpenTrophies}
           onOpenAudio={() => setAudioOpen(true)}
           onBackToTitle={handleBackToTitle}
         />
@@ -725,6 +806,26 @@ export default function App() {
             setGarageOpen(true);
           }}
           onStartDrive={handleStartRun}
+        />
+      )}
+
+      {/* ACHIEVEMENTS TROPHY ROOM MODAL */}
+      {trophyOpen && (
+        <TrophyRoomModal
+          save={save}
+          achievements={achievements}
+          justClaimed={justClaimedTrophy}
+          onClaim={handleClaimTrophy}
+          onOpenGarage={() => {
+            setTrophyOpen(false);
+            setJustClaimedTrophy(null);
+            setGarageOpen(true);
+          }}
+          onStartDrive={handleStartRun}
+          onClose={() => {
+            setTrophyOpen(false);
+            setJustClaimedTrophy(null);
+          }}
         />
       )}
 
