@@ -324,54 +324,29 @@ export class TerrainSystem {
       });
     }
 
-    // Nitro charge canister every 2 chunks starting at chunk 1
-    const isNitroChunk = chunkIndex >= 1 && chunkIndex % 2 === 1;
-    if (isNitroChunk) {
-      const nx = chunkStart + 10 + hash1D(chunkIndex * 29 + this.seed + 7) * 18;
-      const overlapsFuel = items.some((it) => it.kind === 'fuel' && Math.abs(it.x - nx) < 4);
-      if (!overlapsFuel) {
-        items.push({
-          id: this.nextPickupId++,
-          kind: 'nitro',
-          value: 15,
-          x: nx,
-          y: this.getHeight(nx) + 1.08,
-          collected: false,
-          bobPhase: hash1D(chunkIndex * 43) * Math.PI * 2,
-        });
+    // Single rotating booster (Coin Magnet / Roll-Cage Shield / Nitro Canister) every 300m
+    const firstMilestone = Math.max(1, Math.ceil((chunkStart - 4) / 300));
+    const milestoneX = 4 + firstMilestone * 300;
+    if (milestoneX >= chunkStart && milestoneX < chunkStart + this.chunkWidth) {
+      const boosterCycle: Array<'magnet' | 'shield' | 'nitro'> = ['magnet', 'shield', 'nitro'];
+      const boosterKind = boosterCycle[(firstMilestone - 1) % boosterCycle.length];
+      let bx = milestoneX;
+      const fuelOverlap = items.find((it) => it.kind === 'fuel' && Math.abs(it.x - bx) < 4);
+      if (fuelOverlap) {
+        bx = fuelOverlap.x + 4.5 < chunkStart + this.chunkWidth - 1.5
+          ? fuelOverlap.x + 4.5
+          : fuelOverlap.x - 4.5;
       }
-    }
-
-    // Coin Magnet every 4 chunks (chunks 1, 5, 9...) -> offset cleanly
-    if (chunkIndex >= 1 && chunkIndex % 4 === 0) {
-      const mx = chunkStart + 26 + hash1D(chunkIndex * 53 + this.seed + 11) * 9;
-      if (!items.some((it) => Math.abs(it.x - mx) < 4)) {
-        items.push({
-          id: this.nextPickupId++,
-          kind: 'magnet',
-          value: 20,
-          x: mx,
-          y: this.getHeight(mx) + 1.12,
-          collected: false,
-          bobPhase: hash1D(chunkIndex * 61) * Math.PI * 2,
-        });
-      }
-    }
-
-    // Roll-Cage Shield power-up every 4 chunks (chunks 2, 6, 10...)
-    if (chunkIndex >= 1 && chunkIndex % 4 === 2) {
-      const sx = chunkStart + 7 + hash1D(chunkIndex * 67 + this.seed + 19) * 10;
-      if (!items.some((it) => Math.abs(it.x - sx) < 4)) {
-        items.push({
-          id: this.nextPickupId++,
-          kind: 'shield',
-          value: 25,
-          x: sx,
-          y: this.getHeight(sx) + 1.12,
-          collected: false,
-          bobPhase: hash1D(chunkIndex * 71) * Math.PI * 2,
-        });
-      }
+      const boosterValue = boosterKind === 'nitro' ? 15 : boosterKind === 'magnet' ? 20 : 25;
+      items.push({
+        id: this.nextPickupId++,
+        kind: boosterKind,
+        value: boosterValue,
+        x: bx,
+        y: this.getHeight(bx) + 1.1,
+        collected: false,
+        bobPhase: hash1D(chunkIndex * 61 + firstMilestone) * Math.PI * 2,
+      });
     }
 
     // Spawn 1-2 coin arcs per chunk

@@ -26,7 +26,7 @@
 
 1. **Global Leaderboard, Google Cloud Save & Ghost Racer:** Sign in with Google to automatically sync coins, vehicles, upgrades, paint liveries, daily streaks, and career trophies across devices, compete on Top 25 World Leaderboards per biome, and race a live translucent **Ghost Replay** of your stage record with an on-screen `+/-` lead delta.
 2. **Two New Biomes & Dynamic Trail Obstacles:** Conquer monsoon-drenched **Muddy Jungle** and magma-lit **Volcanic Ridge**, featuring **Deep Mud Pools** (slow drag & mud splashes), **Spring Launch Ramps**, and **flexing Log Bridges**.
-3. **Two Heavy Vehicles & Trail Power-Ups:** Unlock the colossal-tired **Titan Monster** and armored crawler **Tundra Tank**, and grab glowing **Coin Magnet** and **Roll-Cage Shield** power-ups (saving you once from an upside-down crash!).
+3. **Two Heavy Vehicles & Trail Power-Ups:** Unlock the colossal-tired **Titan Monster** and armored crawler **Tundra Tank**, and grab rotating **Coin Magnet**, **Roll-Cage Shield** (saving you once from an upside-down crash!), and **Nitro Canister** boosters spaced cleanly every **300m**.
 4. **Day–Night Cycle & Working Headlights:** Every terrestrial stage transitions smoothly through **Day**, **Golden Sunset**, **Night**, and **Dawn** as you climb farther, automatically firing bright conical **Headlight Beams** across the terrain after dusk.
 5. **Stunt Combos, Haptics & Synth Music:** Chain airtime, wheelies, and flips into a `2x`–`4x` **Stunt Combo Multiplier**, feel optional mobile **Vibration Haptics**, and drive to a procedural **Synth Groove** soundtrack with independent volume control.
 
@@ -66,7 +66,7 @@ Play smoothly with **multi-touch pedals** on phones/tablets or **keyboard (`D`/`
 ### 4. Volcanic Ridge, Power-Ups, Combos & Day–Night Headlights
 ![Crestline Climb Volcanic Ridge Monster Truck Gameplay](docs/screenshots/14-volcano-night-headlights-monster.png)
 
-- **Roll-Cage Shield & Coin Magnet:** Shield power-ups absorb a fatal flip impact with a dramatic **Shield Save!** recovery bounce, while Coin Magnets pull nearby trail coins right to your chassis.
+- **Roll-Cage Shield, Coin Magnet & Nitro Boosters (Every 300m):** One rotating trail booster spawns cleanly every **300m**—grab **Coin Magnets** to pull nearby coins in, **Roll-Cage Shields** for a one-time **Shield Save!** flip recovery bounce, and **Nitro Canisters** to top up your boost charge.
 - **Day–Sunset–Night–Dawn Headlights:** Climb past 150m on earthly tracks to experience glowing dusk skies and deep night runs lit by dual conical **Headlights**.
 
 ---
