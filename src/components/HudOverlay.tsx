@@ -5,6 +5,7 @@ import { HudSnapshot } from '../game/types';
 interface HudOverlayProps {
   hud: HudSnapshot;
   muted: boolean;
+  isTouchDevice: boolean;
   onToggleMute: () => void;
   onPause: () => void;
   onGasChange: (held: boolean) => void;
@@ -15,6 +16,7 @@ interface HudOverlayProps {
 export const HudOverlay: React.FC<HudOverlayProps> = ({
   hud,
   muted,
+  isTouchDevice,
   onToggleMute,
   onPause,
   onGasChange,
@@ -150,7 +152,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           }`}
         >
           <span className="font-display text-xl font-extrabold tracking-wider leading-none">BRAKE</span>
-          <span className="mt-1 text-[11px] font-medium text-slate-300">A / Left</span>
+          <span className="mt-1 text-[11px] font-medium text-slate-300">
+            {isTouchDevice ? 'Hold to Slow' : 'A / Left'}
+          </span>
         </button>
 
         {/* Right cluster: LIFT + GAS */}
@@ -182,7 +186,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               LIFT
             </span>
             <span className={`mt-1 text-[11px] font-medium ${hud.liftReady ? 'text-sky-100' : 'text-slate-400'}`}>
-              {hud.liftReady ? 'Space / W' : 'Charging'}
+              {hud.liftReady ? (isTouchDevice ? 'Tap to Jump' : 'Space / W') : 'Charging'}
             </span>
           </button>
 
@@ -204,7 +208,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             }`}
           >
             <span className="font-display text-xl font-extrabold tracking-wider leading-none">GAS</span>
-            <span className="mt-1 text-[11px] font-medium text-slate-300">D / Right</span>
+            <span className="mt-1 text-[11px] font-medium text-slate-300">
+              {isTouchDevice ? 'Hold to Drive' : 'D / Right'}
+            </span>
           </button>
         </div>
       </div>

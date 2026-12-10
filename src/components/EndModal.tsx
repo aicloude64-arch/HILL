@@ -7,6 +7,7 @@ interface EndModalProps {
   summary: RunSummary | null;
   stageId: StageId;
   vehicleId: VehicleId;
+  isTouchDevice: boolean;
   onResume: () => void;
   onRestart: () => void;
   onOpenGarage: () => void;
@@ -18,6 +19,7 @@ export const EndModal: React.FC<EndModalProps> = ({
   summary,
   stageId,
   vehicleId,
+  isTouchDevice,
   onResume,
   onRestart,
   onOpenGarage,
@@ -122,7 +124,9 @@ export const EndModal: React.FC<EndModalProps> = ({
               Paused
             </h2>
             <p className="mt-2 text-sm text-slate-400">
-              Press Esc or P to jump straight back behind the wheel.
+              {isTouchDevice
+                ? 'Tap Resume to jump straight back behind the wheel.'
+                : 'Press Esc or P to jump straight back behind the wheel.'}
             </p>
 
             <div className="mt-6 flex flex-col gap-2.5">

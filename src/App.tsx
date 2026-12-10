@@ -30,6 +30,15 @@ const INITIAL_HUD: HudSnapshot = {
   liftHeld: false,
 };
 
+function detectTouchDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  if (cap?.isNativePlatform?.()) return true;
+  if (window.matchMedia?.('(pointer: coarse)').matches) return true;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) return true;
+  return navigator.maxTouchPoints > 0 && window.innerWidth <= 1024;
+}
+
 export default function App() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -41,6 +50,19 @@ export default function App() {
   const [garageOpen, setGarageOpen] = useState(false);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
+  const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => detectTouchDevice());
+
+  useEffect(() => {
+    const updateTouch = () => setIsTouchDevice(detectTouchDevice());
+    const mq = window.matchMedia?.('(pointer: coarse)');
+    mq?.addEventListener?.('change', updateTouch);
+    window.addEventListener('resize', updateTouch);
+    window.addEventListener('touchstart', () => setIsTouchDevice(true), { once: true, passive: true });
+    return () => {
+      mq?.removeEventListener?.('change', updateTouch);
+      window.removeEventListener('resize', updateTouch);
+    };
+  }, []);
 
   // Refs for input tracking outside React render cycle
   const keyGasRef = useRef(false);
@@ -398,7 +420,9 @@ export default function App() {
           {/* Single flat control-hint line */}
           <div className="flex items-center justify-center sm:justify-start">
             <p className="rounded-lg bg-slate-950/80 px-3.5 py-2 text-xs font-medium text-slate-200 shadow">
-              D / Right Gas · A / Left Brake · Space / W Lift · Esc / P Pause · M Mute
+              {isTouchDevice
+                ? 'Tap Brake, Lift & Gas pedals to climb hills and pull stunts'
+                : 'D / Right Gas · A / Left Brake · Space / W Lift · Esc / P Pause · M Mute'}
             </p>
           </div>
         </div>
@@ -409,6 +433,7 @@ export default function App() {
         <HudOverlay
           hud={hud}
           muted={save.muted}
+          isTouchDevice={isTouchDevice}
           onToggleMute={handleToggleMute}
           onPause={handlePause}
           onGasChange={(held) => {
@@ -432,6 +457,7 @@ export default function App() {
           summary={runSummary}
           stageId={save.selectedStage}
           vehicleId={save.selectedVehicle}
+          isTouchDevice={isTouchDevice}
           onResume={handleResume}
           onRestart={handleStartRun}
           onOpenGarage={() => setGarageOpen(true)}
