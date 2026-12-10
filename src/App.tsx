@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Gift, SlidersHorizontal, Target, Trophy, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Download, Gift, SlidersHorizontal, Target, Trophy, Volume2, VolumeX, Wrench } from 'lucide-react';
 import { AudioSettingsModal } from './components/AudioSettingsModal';
 import { DailyModalTab, DailyRewardModal } from './components/DailyRewardModal';
 import { EndModal } from './components/EndModal';
@@ -7,6 +7,7 @@ import { GarageModal } from './components/GarageModal';
 import { HudOverlay } from './components/HudOverlay';
 import { TitleLockup } from './components/TitleLockup';
 import { TrophyRoomModal } from './components/TrophyRoomModal';
+import { UpdateModal } from './components/UpdateModal';
 import {
   claimAchievementReward,
   getHydratedAchievements,
@@ -45,6 +46,7 @@ import {
   VehicleCustomization,
   VehicleId,
 } from './game/types';
+import { checkForAppUpdate, UpdateCheckResult } from './game/updates';
 
 const INITIAL_HUD: HudSnapshot = {
   distance: 0,
@@ -92,6 +94,9 @@ export default function App() {
   const [dailyOpen, setDailyOpen] = useState(false);
   const [trophyOpen, setTrophyOpen] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [dailyTab, setDailyTab] = useState<DailyModalTab>('quests');
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
   const [justClaimedLogin, setJustClaimedLogin] = useState<DailyRewardSpec | null>(null);
@@ -138,6 +143,7 @@ export default function App() {
   const dailyOpenRef = useRef(false);
   const trophyOpenRef = useRef(false);
   const audioOpenRef = useRef(false);
+  const updateOpenRef = useRef(false);
   const saveRef = useRef(save);
   const dailyQuestsRef = useRef(save.dailyQuests);
 
@@ -160,6 +166,25 @@ export default function App() {
   useEffect(() => {
     audioOpenRef.current = audioOpen;
   }, [audioOpen]);
+
+  useEffect(() => {
+    updateOpenRef.current = updateOpen;
+  }, [updateOpen]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setUpdateChecking(true);
+    checkForAppUpdate({ force: false })
+      .then((res) => {
+        if (!cancelled) setUpdateResult(res);
+      })
+      .finally(() => {
+        if (!cancelled) setUpdateChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     saveRef.current = save;
@@ -288,6 +313,7 @@ export default function App() {
     setDailyOpen(false);
     setTrophyOpen(false);
     setAudioOpen(false);
+    setUpdateOpen(false);
     setJustClaimedLogin(null);
     setJustClaimedQuest(null);
     setJustClaimedTrophy(null);
@@ -311,6 +337,7 @@ export default function App() {
     clearHeldInputs();
     setTrophyOpen(false);
     setAudioOpen(false);
+    setUpdateOpen(false);
     setGameState('PLAYING');
     engineRef.current?.setState('PLAYING');
   }, [clearHeldInputs]);
@@ -324,6 +351,7 @@ export default function App() {
     setDailyOpen(false);
     setTrophyOpen(false);
     setAudioOpen(false);
+    setUpdateOpen(false);
     setJustClaimedLogin(null);
     setJustClaimedQuest(null);
     setJustClaimedTrophy(null);
@@ -405,7 +433,9 @@ export default function App() {
 
       if (e.code === 'Escape' || e.code === 'KeyP') {
         e.preventDefault();
-        if (audioOpenRef.current) {
+        if (updateOpenRef.current) {
+          setUpdateOpen(false);
+        } else if (audioOpenRef.current) {
           setAudioOpen(false);
         } else if (trophyOpenRef.current) {
           setTrophyOpen(false);
@@ -424,7 +454,7 @@ export default function App() {
         return;
       }
 
-      if (garageOpenRef.current || dailyOpenRef.current || trophyOpenRef.current || audioOpenRef.current) return;
+      if (garageOpenRef.current || dailyOpenRef.current || trophyOpenRef.current || audioOpenRef.current || updateOpenRef.current) return;
 
       if (e.code === 'Enter' || e.code === 'Space') {
         if (gameStateRef.current === 'TITLE_MENU' || gameStateRef.current === 'GAME_OVER') {
@@ -608,6 +638,23 @@ export default function App() {
     }));
   };
 
+  const handleCheckUpdates = useCallback(async (force = true) => {
+    setUpdateChecking(true);
+    try {
+      const res = await checkForAppUpdate({ force });
+      setUpdateResult(res);
+    } finally {
+      setUpdateChecking(false);
+    }
+  }, []);
+
+  const handleOpenUpdates = useCallback(() => {
+    setUpdateOpen(true);
+    if (!updateResult || updateResult.status === 'error') {
+      void handleCheckUpdates(true);
+    }
+  }, [handleCheckUpdates, updateResult]);
+
   const currentStage = STAGES[save.selectedStage];
   const currentVehicle = VEHICLES[save.selectedVehicle];
   const stageBest = save.bestDistances[save.selectedStage] ?? 0;
@@ -626,7 +673,7 @@ export default function App() {
       </div>
 
       {/* TITLE SCREEN OVERLAY — positioned cleanly in upper calm sky space */}
-      {gameState === 'TITLE_MENU' && !garageOpen && !dailyOpen && !trophyOpen && !audioOpen && (
+      {gameState === 'TITLE_MENU' && !garageOpen && !dailyOpen && !trophyOpen && !audioOpen && !updateOpen && (
         <div
           className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-6 md:p-8"
           style={{
@@ -637,8 +684,26 @@ export default function App() {
           }}
         >
           <div className="relative flex flex-col gap-2">
-            {/* Top-right Audio & Mute anchored cleanly without squishing title lockup */}
-            <div className="pointer-events-auto absolute right-0 top-0 z-10 flex items-center gap-2 shrink-0">
+            {/* Top-right Updates, Audio & Mute anchored cleanly without squishing title lockup */}
+            <div className="pointer-events-auto absolute right-0 top-0 z-10 flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenUpdates}
+                aria-label={updateResult?.updateAvailable ? 'Update available' : 'Check for updates'}
+                className={`flex h-10 sm:h-11 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 sm:px-3 text-xs sm:text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  updateResult?.updateAvailable
+                    ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
+                    : 'border-slate-700 bg-slate-950/90 text-slate-100 hover:bg-slate-800'
+                }`}
+              >
+                <Download
+                  className={`h-4 w-4 ${updateResult?.updateAvailable ? 'text-emerald-300' : 'text-amber-400'}`}
+                  aria-hidden="true"
+                />
+                <span className="hidden min-[520px]:inline">
+                  {updateResult?.updateAvailable ? 'Update Ready' : 'Updates'}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => setAudioOpen(true)}
@@ -646,7 +711,7 @@ export default function App() {
                 className="flex h-10 sm:h-11 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950/90 px-2.5 sm:px-3 text-xs sm:text-sm font-bold text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 <SlidersHorizontal className="h-4 w-4 text-amber-400" aria-hidden="true" />
-                <span className="hidden min-[420px]:inline">Audio</span>
+                <span className="hidden min-[520px]:inline">Audio</span>
               </button>
               <button
                 type="button"
@@ -658,7 +723,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="pointer-events-auto max-w-3xl pr-24 min-[420px]:pr-36">
+            <div className="pointer-events-auto max-w-3xl pr-36 min-[520px]:pr-60">
               <TitleLockup />
 
               {/* Unboxed setup summary */}
@@ -872,6 +937,16 @@ export default function App() {
           onPreviewSuspension={() => soundRef.current?.playSuspensionSqueak(0.75, true)}
           onPreviewCoin={() => soundRef.current?.playCoin()}
           onClose={() => setAudioOpen(false)}
+        />
+      )}
+
+      {/* IN-APP APK UPDATE CHECK MODAL */}
+      {updateOpen && (
+        <UpdateModal
+          result={updateResult}
+          checking={updateChecking}
+          onCheckAgain={() => void handleCheckUpdates(true)}
+          onClose={() => setUpdateOpen(false)}
         />
       )}
     </div>

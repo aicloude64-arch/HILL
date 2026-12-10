@@ -5,7 +5,17 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const pkg = JSON.parse(
+    fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')
+  ) as { version?: string };
+  const appVersion = process.env.VITE_APP_VERSION || pkg.version || '1.1.0';
+  const appBuild = Number(process.env.VITE_APP_BUILD || 2);
+
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __APP_BUILD__: Number.isFinite(appBuild) ? appBuild : 2,
+    },
     plugins: [
       react(),
       tailwindcss(),
