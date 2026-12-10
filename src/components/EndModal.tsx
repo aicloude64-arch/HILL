@@ -29,67 +29,81 @@ export const EndModal: React.FC<EndModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/75 p-4"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/75 p-3 sm:p-4"
+      style={{
+        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+      }}
       role="dialog"
       aria-modal="true"
       aria-label={isGameOver ? 'Run summary' : 'Game paused'}
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 text-slate-100 shadow-2xl">
+      <div
+        className={`w-full max-h-[92dvh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 sm:p-5 text-slate-100 shadow-2xl ${
+          isGameOver ? 'max-w-xl' : 'max-w-md'
+        }`}
+      >
         {isGameOver ? (
-          <>
-            <div className="flex items-baseline justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold text-slate-400">
-                  {STAGES[summary.stageId].name} · {VEHICLES[summary.vehicleId].name}
-                </p>
-                <h2 className="mt-1 font-display text-4xl font-extrabold tracking-wide text-white">
-                  {summary.reason === 'NECK_FLIP' ? 'Driver Down' : 'Out of Fuel'}
-                </h2>
+          <div className="grid grid-cols-1 gap-4 min-[540px]:grid-cols-[1.25fr_0.9fr] min-[540px]:items-center min-[540px]:gap-6">
+            {/* Left column: Result & Breakdown */}
+            <div>
+              <div className="flex items-baseline justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold text-slate-400">
+                    {STAGES[summary.stageId].name} · {VEHICLES[summary.vehicleId].name}
+                  </p>
+                  <h2 className="mt-0.5 font-display text-3xl font-extrabold tracking-wide text-white leading-none">
+                    {summary.reason === 'NECK_FLIP' ? 'Driver Down' : 'Out of Fuel'}
+                  </h2>
+                </div>
+                {summary.isNewRecord && (
+                  <span className="font-mono text-xs font-bold text-amber-300 shrink-0">
+                    NEW RECORD
+                  </span>
+                )}
               </div>
-              {summary.isNewRecord && (
-                <span className="font-mono text-xs font-bold text-amber-300">
-                  NEW RECORD
-                </span>
-              )}
-            </div>
 
-            {/* Distance Hero Metric */}
-            <div className="mt-5 flex items-baseline justify-between border-y border-slate-800 py-4">
-              <div>
-                <div className="text-xs font-medium text-slate-400">Distance Reached</div>
-                <div className="font-display text-5xl font-extrabold text-white tabular-nums">
-                  {summary.distance}m
+              {/* Distance Hero Metric */}
+              <div className="mt-3 flex items-baseline justify-between border-y border-slate-800 py-2.5">
+                <div>
+                  <div className="text-[11px] font-medium text-slate-400">Distance Reached</div>
+                  <div className="font-display text-4xl font-extrabold text-white leading-none tabular-nums">
+                    {summary.distance}m
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[11px] font-medium text-slate-400">Stage Best</div>
+                  <div className="font-mono text-base font-bold text-slate-200 tabular-nums">
+                    {summary.bestDistance}m
+                  </div>
                 </div>
               </div>
-              <div className="text-right">
-                <div className="text-xs font-medium text-slate-400">Stage Best</div>
-                <div className="font-mono text-lg font-bold text-slate-200 tabular-nums">
-                  {summary.bestDistance}m
+
+              {/* Earnings Breakdown */}
+              <div className="mt-2.5 space-y-1.5 text-xs sm:text-sm">
+                <div className="flex items-center justify-between text-slate-300">
+                  <span>Coins Collected</span>
+                  <span className="font-mono tabular-nums">+{summary.pickupCoins.toLocaleString()}</span>
+                </div>
+                <div className="flex items-center justify-between text-slate-300">
+                  <span>Stunt Bonus ({summary.flips} Flips · {summary.maxAirSeconds}s Air)</span>
+                  <span className="font-mono tabular-nums">+{summary.stuntCoins.toLocaleString()}</span>
+                </div>
+                <div className="flex items-center justify-between text-slate-300">
+                  <span>Distance Milestones</span>
+                  <span className="font-mono tabular-nums">+{summary.milestoneCoins.toLocaleString()}</span>
+                </div>
+                <div className="flex items-center justify-between border-t border-slate-800 pt-2 text-sm font-bold text-amber-300">
+                  <span>Total Earned</span>
+                  <span className="font-mono tabular-nums">+{summary.totalEarned.toLocaleString()} coins</span>
                 </div>
               </div>
             </div>
 
-            {/* Earnings Breakdown */}
-            <div className="mt-4 space-y-2 text-sm">
-              <div className="flex items-center justify-between text-slate-300">
-                <span>Coins Collected</span>
-                <span className="font-mono tabular-nums">+{summary.pickupCoins.toLocaleString()}</span>
-              </div>
-              <div className="flex items-center justify-between text-slate-300">
-                <span>Stunt Bonus ({summary.flips} Flips · {summary.maxAirSeconds}s Max Air)</span>
-                <span className="font-mono tabular-nums">+{summary.stuntCoins.toLocaleString()}</span>
-              </div>
-              <div className="flex items-center justify-between text-slate-300">
-                <span>Distance Milestones</span>
-                <span className="font-mono tabular-nums">+{summary.milestoneCoins.toLocaleString()}</span>
-              </div>
-              <div className="flex items-center justify-between border-t border-slate-800 pt-2.5 text-base font-bold text-amber-300">
-                <span>Total Earned</span>
-                <span className="font-mono tabular-nums">+{summary.totalEarned.toLocaleString()} coins</span>
-              </div>
-            </div>
-
-            <div className="mt-6 flex flex-col gap-2.5">
+            {/* Right column: Primary & Secondary Actions */}
+            <div className="flex flex-col gap-2">
               <button
                 type="button"
                 onClick={onRestart}
@@ -97,65 +111,63 @@ export const EndModal: React.FC<EndModalProps> = ({
               >
                 Drive Again
               </button>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={onOpenGarage}
-                  className="whitespace-nowrap rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-                >
-                  Garage
-                </button>
-                <button
-                  type="button"
-                  onClick={onBackToTitle}
-                  className="whitespace-nowrap rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-                >
-                  Title Menu
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onOpenGarage}
+                className="w-full whitespace-nowrap rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                Garage & Upgrades
+              </button>
+              <button
+                type="button"
+                onClick={onBackToTitle}
+                className="w-full whitespace-nowrap rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                Title Menu
+              </button>
             </div>
-          </>
+          </div>
         ) : (
           <>
             <p className="text-xs font-semibold text-slate-400">
               {STAGES[stageId].name} · {VEHICLES[vehicleId].name}
             </p>
-            <h2 className="mt-1 font-display text-4xl font-extrabold tracking-wide text-white">
+            <h2 className="mt-0.5 font-display text-3xl font-extrabold tracking-wide text-white leading-none">
               Paused
             </h2>
-            <p className="mt-2 text-sm text-slate-400">
+            <p className="mt-1.5 text-xs sm:text-sm text-slate-400">
               {isTouchDevice
                 ? 'Tap Resume to jump straight back behind the wheel.'
                 : 'Press Esc or P to jump straight back behind the wheel.'}
             </p>
 
-            <div className="mt-6 flex flex-col gap-2.5">
+            <div className="mt-4 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={onResume}
-                className="w-full whitespace-nowrap rounded-xl bg-amber-500 px-5 py-3 text-base font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                className="w-full whitespace-nowrap rounded-xl bg-amber-500 px-5 py-2.5 text-base font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
               >
                 Resume
               </button>
               <button
                 type="button"
                 onClick={onRestart}
-                className="w-full whitespace-nowrap rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                className="w-full whitespace-nowrap rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 Restart Run
               </button>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={onOpenGarage}
-                  className="whitespace-nowrap rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="whitespace-nowrap rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   Garage
                 </button>
                 <button
                   type="button"
                   onClick={onBackToTitle}
-                  className="whitespace-nowrap rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="whitespace-nowrap rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   Title Menu
                 </button>

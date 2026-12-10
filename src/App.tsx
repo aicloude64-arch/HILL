@@ -368,7 +368,15 @@ export default function App() {
 
       {/* TITLE SCREEN OVERLAY — positioned cleanly in upper calm sky space */}
       {gameState === 'TITLE_MENU' && !garageOpen && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-6 sm:p-10">
+        <div
+          className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-8"
+          style={{
+            paddingLeft: 'max(1rem, env(safe-area-inset-left))',
+            paddingRight: 'max(1rem, env(safe-area-inset-right))',
+            paddingTop: 'max(1rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+          }}
+        >
           <div className="flex items-start justify-between gap-4">
             <div className="pointer-events-auto max-w-xl">
               <TitleLockup />

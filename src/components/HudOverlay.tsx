@@ -32,7 +32,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       : 'bg-red-500';
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-5">
+    <div
+      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-5"
+      style={{
+        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+      }}
+    >
       {/* Top Row: Telemetry left, Mute + Pause right */}
       <div className="flex items-start justify-between gap-4">
         {/* Top-left compact telemetry cluster */}

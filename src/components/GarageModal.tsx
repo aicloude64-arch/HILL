@@ -41,16 +41,22 @@ export const GarageModal: React.FC<GarageModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-2.5 sm:p-4"
+      style={{
+        paddingLeft: 'max(0.625rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.625rem, env(safe-area-inset-right))',
+        paddingTop: 'max(0.625rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))',
+      }}
       role="dialog"
       aria-modal="true"
       aria-label="Garage and stages"
     >
-      <div className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 border-b border-slate-800 px-6 py-4">
-          <div className="flex items-center gap-6">
-            <h2 className="font-display text-2xl font-extrabold tracking-wide text-white">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-2.5 sm:px-6 sm:py-3.5">
+          <div className="flex items-center gap-3 sm:gap-6">
+            <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
               Garage & Stages
             </h2>
             <div className="flex items-center gap-1 rounded-lg bg-slate-950 p-1">
@@ -99,7 +105,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="flex-1 overflow-y-auto px-4 py-3.5 sm:px-6 sm:py-4">
           {tab === 'vehicles' ? (
             <div className="space-y-6">
               {/* Vehicle Selector Strip */}
@@ -295,24 +301,24 @@ export const GarageModal: React.FC<GarageModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-4 border-t border-slate-800 px-6 py-4">
-          <div className="text-xs text-slate-400">
+        <div className="flex items-center justify-between gap-3 border-t border-slate-800 px-4 py-2.5 sm:px-6 sm:py-3.5">
+          <div className="text-xs text-slate-400 truncate">
             <span>{VEHICLES[save.selectedVehicle].name}</span>
             <span className="mx-2" aria-hidden="true">·</span>
             <span>{STAGES[save.selectedStage].name}</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="whitespace-nowrap shrink-0 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              className="whitespace-nowrap shrink-0 rounded-lg border border-slate-700 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-200 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
               Back
             </button>
             <button
               type="button"
               onClick={onStartDrive}
-              className="whitespace-nowrap shrink-0 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+              className="whitespace-nowrap shrink-0 rounded-lg bg-amber-500 px-4 py-2 text-xs sm:text-sm font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
             >
               Drive Now
             </button>
