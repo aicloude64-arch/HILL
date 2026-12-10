@@ -3,7 +3,7 @@ import { StageId, StageSpec } from './types';
 
 export interface PickupItem {
   id: number;
-  kind: 'coin' | 'fuel';
+  kind: 'coin' | 'fuel' | 'nitro';
   value: number;
   x: number;
   y: number;
@@ -160,6 +160,24 @@ export class TerrainSystem {
       });
     }
 
+    // Nitro charge canister every 2 chunks starting at chunk 1 (offsets cleanly from fuel chunks)
+    const isNitroChunk = chunkIndex >= 1 && chunkIndex % 2 === 1;
+    if (isNitroChunk) {
+      const nx = chunkStart + 10 + hash1D(chunkIndex * 29 + this.seed + 7) * 18;
+      const overlapsFuel = items.some((it) => it.kind === 'fuel' && Math.abs(it.x - nx) < 4);
+      if (!overlapsFuel) {
+        items.push({
+          id: this.nextPickupId++,
+          kind: 'nitro',
+          value: 15,
+          x: nx,
+          y: this.getHeight(nx) + 1.08,
+          collected: false,
+          bobPhase: hash1D(chunkIndex * 43) * Math.PI * 2,
+        });
+      }
+    }
+
     // Spawn 1-2 coin arcs per chunk (skipping exact start area before x=18)
     const arcCount = chunkIndex === 0 ? 1 : 2;
     for (let a = 0; a < arcCount; a++) {
@@ -171,8 +189,8 @@ export class TerrainSystem {
 
       for (let i = 0; i < count; i++) {
         const cx = startX + i * 2.1;
-        // Avoid overlapping fuel canister horizontally
-        if (items.some((it) => it.kind === 'fuel' && Math.abs(it.x - cx) < 2.2)) {
+        // Avoid overlapping fuel or nitro canister horizontally
+        if (items.some((it) => it.kind !== 'coin' && Math.abs(it.x - cx) < 2.2)) {
           continue;
         }
         const arcLift = isJumpArc

@@ -152,6 +152,11 @@ export interface HudSnapshot {
   liftCharge: number;
   liftReady: boolean;
   liftHeld: boolean;
+  nitroActive: boolean;
+  nitroReady: boolean;
+  nitroCharge: number;
+  nitroBoostRatio: number;
+  nitroCooldownSeconds: number;
 }
 
 export type CrashReason = 'NECK_FLIP' | 'OUT_OF_FUEL';

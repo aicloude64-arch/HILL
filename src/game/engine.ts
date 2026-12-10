@@ -100,6 +100,14 @@ export class HillClimbEngine {
   private liftQueued = false;
   private liftCooldown = 0;
   private readonly liftMaxCooldown = 2.0;
+  private nitroHeld = false;
+  private nitroQueued = false;
+  private nitroActiveTimer = 0;
+  private nitroCooldownTimer = 0;
+  private nitroPendingCooldown = false;
+  private readonly nitroDuration = 2.4;
+  private readonly nitroMaxCooldown = 5.5;
+  private nitroFlameTimer = 0;
 
   // Loop
   private rafId: number | null = null;
@@ -182,6 +190,17 @@ export class HillClimbEngine {
     this.liftQueued = true;
   }
 
+  public setNitroHeld(held: boolean): void {
+    if (held && !this.nitroHeld) {
+      this.nitroQueued = true;
+    }
+    this.nitroHeld = held;
+  }
+
+  public triggerNitro(): void {
+    this.nitroQueued = true;
+  }
+
   public startRun(): void {
     this.state = 'PLAYING';
     this.resetWorld();
@@ -203,6 +222,8 @@ export class HillClimbEngine {
       this.brakeHeld = false;
       this.liftHeld = false;
       this.liftQueued = false;
+      this.nitroHeld = false;
+      this.nitroQueued = false;
       this.resetWorld();
     }
   }
@@ -284,6 +305,11 @@ export class HillClimbEngine {
     this.hitstopTimer = 0;
     this.liftCooldown = 0;
     this.liftQueued = false;
+    this.nitroActiveTimer = 0;
+    this.nitroCooldownTimer = 0;
+    this.nitroQueued = false;
+    this.nitroPendingCooldown = false;
+    this.nitroFlameTimer = 0;
 
     this.camX = this.x + 5;
     this.camY = this.y + 1.2;
@@ -321,7 +347,8 @@ export class HillClimbEngine {
     this.shakeMag = Math.max(0, this.shakeMag - dt * 2.2);
 
     // Camera follow with speed look-ahead and dynamic airtime zoom
-    const lookAhead = this.state === 'TITLE_MENU' ? 3.5 : Math.max(2.5, Math.min(9.5, this.vx * 0.36 + 3.2));
+    const nitroCamExtra = this.nitroActiveTimer > 0 ? 2.2 : 0;
+    const lookAhead = this.state === 'TITLE_MENU' ? 3.5 : Math.max(2.5, Math.min(11.5, this.vx * 0.36 + 3.2 + nitroCamExtra));
     const targetCamX = this.x + lookAhead;
     const terrainUnder = this.terrain.getHeight(this.x);
     const heightAboveGround = Math.max(0, this.y - terrainUnder);
@@ -337,8 +364,9 @@ export class HillClimbEngine {
     this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp(-3.5 * dt));
 
     if (this.state === 'PLAYING') {
-      const rpm = Math.min(1.15, Math.abs(this.vx) / this.vehicle.maxSpeed + (this.gasHeld ? 0.22 : 0));
-      this.sound.updateEngine(rpm, this.gasHeld || this.brakeHeld, this.fuel > 0 && !this.crashed);
+      const nitroBurning = this.nitroActiveTimer > 0 && this.fuel > 0 && !this.crashed;
+      const rpm = Math.min(1.35, Math.abs(this.vx) / this.vehicle.maxSpeed + (this.gasHeld || nitroBurning ? 0.24 : 0));
+      this.sound.updateEngine(rpm, this.gasHeld || this.brakeHeld || nitroBurning, this.fuel > 0 && !this.crashed, nitroBurning);
 
       this.hudEmitTimer += dt;
       if (this.hudEmitTimer >= 0.05) {
@@ -427,6 +455,42 @@ export class HillClimbEngine {
       }
     }
 
+    // Nitro Boost activation & cooldown cycle
+    let nitroActive = false;
+    if (!isDemo) {
+      if (this.nitroQueued) {
+        this.nitroQueued = false;
+        if (this.nitroActiveTimer <= 0 && this.nitroCooldownTimer <= 0 && hasFuel) {
+          this.nitroActiveTimer = this.nitroDuration;
+          this.nitroPendingCooldown = true;
+          this.fuel = Math.max(0, this.fuel - 2.0);
+          this.shakeMag = Math.max(this.shakeMag, 0.24);
+          this.sound.playNitroIgnite();
+          const cA = Math.cos(this.angle);
+          const sA = Math.sin(this.angle);
+          this.particles.emitBurst(this.x - 1.3 * cA, this.y - 1.3 * sA, 14, '#F97316', 2.8, 7.2, 0.07, 0.14, 0.35);
+          this.particles.emitBurst(this.x - 1.3 * cA, this.y - 1.3 * sA, 8, '#38BDF8', 2.2, 5.5, 0.05, 0.1, 0.25);
+          this.particles.addCallout('NITRO!', this.x, this.y + 2.1, '#F97316');
+          this.emitHud();
+        }
+      }
+
+      if (this.nitroActiveTimer > 0) {
+        if (hasFuel) {
+          nitroActive = true;
+          this.nitroActiveTimer = Math.max(0, this.nitroActiveTimer - dt);
+        } else {
+          this.nitroActiveTimer = 0;
+        }
+        if (this.nitroActiveTimer === 0 && this.nitroPendingCooldown) {
+          this.nitroCooldownTimer = this.nitroMaxCooldown;
+          this.nitroPendingCooldown = false;
+        }
+      } else if (this.nitroCooldownTimer > 0) {
+        this.nitroCooldownTimer = Math.max(0, this.nitroCooldownTimer - dt);
+      }
+    }
+
     // Upgrade-scaled stats
     const engineMult = 1 + (this.upgrades.engine - 1) * 0.13;
     const suspMult = 1 + (this.upgrades.suspension - 1) * 0.11;
@@ -434,9 +498,9 @@ export class HillClimbEngine {
 
     const kSpring = this.vehicle.springK * suspMult;
     const cDamper = this.vehicle.damperC * (1 + (this.upgrades.suspension - 1) * 0.09);
-    const maxSpd = this.vehicle.maxSpeed * (1 + (this.upgrades.engine - 1) * 0.08);
-    const driveTorque = this.vehicle.baseTorque * engineMult;
-    const gripEff = this.vehicle.gripMultiplier * this.stage.gripFactor * tireMult;
+    const maxSpd = this.vehicle.maxSpeed * (1 + (this.upgrades.engine - 1) * 0.08) * (nitroActive ? 1.48 : 1);
+    const driveTorque = this.vehicle.baseTorque * engineMult * (nitroActive ? 1.85 : 1);
+    const gripEff = this.vehicle.gripMultiplier * this.stage.gripFactor * tireMult * (nitroActive ? 1.28 : 1);
 
     // Gravity
     let fxTotal = 0;
@@ -532,14 +596,14 @@ export class HillClimbEngine {
         let fTan = 0;
         w.skidIntensity = 0;
 
-        if (gas && hasFuel && isDriven) {
+        if ((gas || nitroActive) && !brake && hasFuel && isDriven) {
           const speedFactor = Math.max(0, 1 - Math.max(0, vTan) / maxSpd);
           const wantedDrive = driveTorque * (0.35 + 0.65 * speedFactor) * (this.vehicle.awd ? 0.62 : 1.0);
           fTan = Math.min(maxTraction, wantedDrive);
           w.skidIntensity = Math.min(1, wantedDrive / Math.max(1, maxTraction));
 
-          // Slight squat / wheelie torque on moto & powerful climbs
-          if (i === 0 && !this.vehicle.awd) {
+          // Slight squat / wheelie torque on moto & powerful climbs (dampened slightly during nitro for uphill control)
+          if (i === 0 && !this.vehicle.awd && !nitroActive) {
             torqueTotal += 3.1;
           }
         } else if (brake) {
@@ -558,7 +622,7 @@ export class HillClimbEngine {
         fyTotal += fTan * surf.ty;
 
         // Spin wheel visually
-        const wheelSpeed = gas && hasFuel && isDriven ? Math.max(vTan, vTan + 3.5 * w.skidIntensity) : vTan;
+        const wheelSpeed = (gas || nitroActive) && !brake && hasFuel && isDriven ? Math.max(vTan, vTan + 3.5 * w.skidIntensity) : vTan;
         w.spinAngle -= (wheelSpeed / this.vehicle.wheelRadius) * dt;
 
         // Dirt kickup particles
@@ -590,6 +654,44 @@ export class HillClimbEngine {
     }
 
     const bothAir = !this.wheels[0].contact && !this.wheels[1].contact;
+
+    // Direct Nitro jet thruster climb & speed surge
+    if (nitroActive && !brake) {
+      const gScale = 0.72 + 0.28 * (this.stage.gravity / 12.6);
+      const boostAccel = 17.5 * gScale;
+      const surf = this.terrain.getSlopeAndNormal(this.x);
+      if (!bothAir) {
+        // Push along hill slope tangent with mild stabilizing nose-downward trim on steep uphill climbs
+        fxTotal += surf.tx * boostAccel;
+        fyTotal += surf.ty * boostAccel;
+        if (surf.slope > 0.22 && sinA > 0.28 && !gas) {
+          torqueTotal -= 1.6;
+        }
+      } else {
+        // Forward-biased air surge
+        fxTotal += (cosA * 0.82 + 0.18) * boostAccel * 0.82;
+        fyTotal += sinA * boostAccel * 0.48;
+      }
+      this.shakeMag = Math.max(this.shakeMag, 0.055);
+
+      this.nitroFlameTimer += dt;
+      if (this.nitroFlameTimer >= 0.025) {
+        this.nitroFlameTimer = 0;
+        const tailX = this.x - 1.38 * cosA - 0.15 * sinA;
+        const tailY = this.y - 1.38 * sinA + 0.15 * cosA;
+        const hot = Math.random() < 0.35;
+        this.particles.spawn(
+          tailX,
+          tailY,
+          -cosA * (6 + Math.random() * 4) + (Math.random() - 0.5) * 1.2,
+          -sinA * (6 + Math.random() * 4) + (Math.random() - 0.5) * 1.2,
+          hot ? 0.13 : 0.1,
+          0.22 + Math.random() * 0.14,
+          hot ? '#38BDF8' : Math.random() < 0.5 ? '#F97316' : '#FACC15',
+          -0.08
+        );
+      }
+    }
 
     // Air rotation control & angular damping
     if (bothAir) {
@@ -625,7 +727,7 @@ export class HillClimbEngine {
 
     // Exhaust puffs
     this.exhaustTimer += dt;
-    if (!isDemo && hasFuel && this.exhaustTimer >= (gas ? 0.06 : 0.16)) {
+    if (!isDemo && hasFuel && !nitroActive && this.exhaustTimer >= (gas ? 0.06 : 0.16)) {
       this.exhaustTimer = 0;
       const exX = this.x - 1.25 * cosA - 0.18 * sinA;
       const exY = this.y - 1.25 * sinA + 0.18 * cosA;
@@ -773,7 +875,7 @@ export class HillClimbEngine {
       if (item.collected) continue;
       const dx = item.x - this.x;
       const dy = item.y - this.y;
-      const hitRadius = item.kind === 'fuel' ? 1.85 : 1.7;
+      const hitRadius = item.kind === 'fuel' ? 1.85 : item.kind === 'nitro' ? 1.8 : 1.7;
       if (dx * dx + dy * dy <= hitRadius * hitRadius) {
         item.collected = true;
         if (item.kind === 'coin') {
@@ -781,6 +883,22 @@ export class HillClimbEngine {
           this.sound.playCoin();
           this.particles.emitBurst(item.x, item.y, 7, '#FACC15', 1.5, 4.5, 0.05, 0.1, 0.5);
           this.particles.addCallout(`+${item.value}`, item.x, item.y + 0.5, '#FDE047');
+        } else if (item.kind === 'nitro') {
+          this.pickupCoins += item.value;
+          this.sound.playNitroIgnite();
+          this.particles.emitBurst(item.x, item.y, 12, '#F97316', 2.0, 5.8, 0.06, 0.12, 0.45);
+          this.particles.emitBurst(item.x, item.y, 8, '#38BDF8', 1.6, 4.8, 0.05, 0.1, 0.35);
+          if (this.nitroActiveTimer > 0) {
+            this.nitroActiveTimer = Math.min(3.4, this.nitroActiveTimer + 1.4);
+            this.particles.addCallout('NITRO +1.4s!', item.x, item.y + 0.85, '#F97316', `+${item.value} COINS`);
+          } else if (this.nitroCooldownTimer > 0) {
+            this.nitroCooldownTimer = 0;
+            this.particles.addCallout('NITRO READY!', item.x, item.y + 0.85, '#FACC15', `+${item.value} COINS`);
+          } else {
+            this.nitroActiveTimer = 2.0;
+            this.nitroPendingCooldown = false;
+            this.particles.addCallout('NITRO SURGE!', item.x, item.y + 0.85, '#F97316', `+${item.value} COINS`);
+          }
         } else {
           this.fuel = this.maxFuel;
           this.fuelCansCount += 1;
@@ -869,7 +987,14 @@ export class HillClimbEngine {
     const runCoins = this.pickupCoins + this.stuntCoins + this.milestoneCoins;
     const speedKmh = Math.round(Math.hypot(this.vx, this.vy) * 3.6);
     const fuelRatio = this.maxFuel > 0 ? Math.max(0, Math.min(1, this.fuel / this.maxFuel)) : 0;
-    const rpmRatio = Math.min(1, Math.abs(this.vx) / this.vehicle.maxSpeed + (this.gasHeld ? 0.25 : 0));
+    const nitroActive = this.nitroActiveTimer > 0 && this.fuel > 0 && !this.crashed;
+    const rpmRatio = Math.min(1.35, Math.abs(this.vx) / this.vehicle.maxSpeed + (this.gasHeld || nitroActive ? 0.25 : 0));
+    const nitroBoostRatio = nitroActive
+      ? Math.max(0, Math.min(1, this.nitroActiveTimer / this.nitroDuration))
+      : 0;
+    const nitroCharge = nitroActive
+      ? nitroBoostRatio
+      : Math.max(0, Math.min(1, 1 - this.nitroCooldownTimer / this.nitroMaxCooldown));
 
     this.callbacks.onHudUpdate({
       distance: this.maxDistance,
@@ -889,6 +1014,13 @@ export class HillClimbEngine {
       liftCharge: Math.max(0, Math.min(1, 1 - this.liftCooldown / this.liftMaxCooldown)),
       liftReady: this.liftCooldown <= 0 && this.fuel > 0,
       liftHeld: this.liftHeld,
+      nitroActive,
+      nitroReady: !nitroActive && this.nitroCooldownTimer <= 0 && this.fuel > 0,
+      nitroCharge,
+      nitroBoostRatio,
+      nitroCooldownSeconds: nitroActive
+        ? Number(this.nitroActiveTimer.toFixed(1))
+        : Number(this.nitroCooldownTimer.toFixed(1)),
     });
   }
 
@@ -1292,6 +1424,44 @@ export class HillClimbEngine {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(item.value), 0, 0.5);
+    } else if (item.kind === 'nitro') {
+      // Turbo Nitro Canister Power-Up
+      const w = scale * 0.64;
+      const h = scale * 1.02;
+
+      const pulse = 0.24 + 0.14 * Math.sin(this.clockTime * 6.5);
+      ctx.fillStyle = `rgba(249, 115, 22, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, scale * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bottle cylinder
+      ctx.fillStyle = '#0284C7';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = Math.max(2, scale * 0.065);
+      ctx.beginPath();
+      ctx.roundRect(-w / 2, -h * 0.4, w, h * 0.85, scale * 0.16);
+      ctx.fill();
+      ctx.stroke();
+
+      // Brass/orange nozzle valve cap
+      ctx.fillStyle = '#F97316';
+      ctx.beginPath();
+      ctx.roundRect(-w * 0.22, -h * 0.58, w * 0.44, h * 0.2, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Lightning bolt emblem
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.06, -h * 0.24);
+      ctx.lineTo(-w * 0.22, h * 0.04);
+      ctx.lineTo(-w * 0.02, h * 0.04);
+      ctx.lineTo(-w * 0.1, h * 0.3);
+      ctx.lineTo(w * 0.22, -h * 0.02);
+      ctx.lineTo(w * 0.02, -h * 0.02);
+      ctx.closePath();
+      ctx.fill();
     } else {
       // Red Jerrycan Fuel Pickup
       const w = scale * 0.82;
@@ -1397,6 +1567,10 @@ export class HillClimbEngine {
     ctx.rotate(-this.angle);
     ctx.scale(scale, scale);
 
+    if (this.nitroActiveTimer > 0 && this.fuel > 0 && !this.crashed) {
+      this.drawNitroFlame(ctx);
+    }
+
     if (this.vehicleId === 'jeep') {
       this.drawJeepBody(ctx);
     } else if (this.vehicleId === 'moto') {
@@ -1417,6 +1591,40 @@ export class HillClimbEngine {
         this.wheels[i].spinAngle
       );
     }
+  }
+
+  private drawNitroFlame(ctx: CanvasRenderingContext2D): void {
+    const flicker = Math.sin(this.clockTime * 55) * 0.24 + Math.cos(this.clockTime * 37) * 0.14;
+    const len = 1.15 + flicker;
+    const baseY = -0.18;
+    const baseX = -1.36;
+
+    // Outer fiery orange plume
+    ctx.fillStyle = 'rgba(249, 115, 22, 0.88)';
+    ctx.beginPath();
+    ctx.moveTo(baseX, baseY - 0.22);
+    ctx.lineTo(baseX - len, baseY);
+    ctx.lineTo(baseX, baseY + 0.22);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner bright yellow-gold plume
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.95)';
+    ctx.beginPath();
+    ctx.moveTo(baseX, baseY - 0.14);
+    ctx.lineTo(baseX - len * 0.72, baseY);
+    ctx.lineTo(baseX, baseY + 0.14);
+    ctx.closePath();
+    ctx.fill();
+
+    // Hot blue-white afterburner core
+    ctx.fillStyle = '#E0F2FE';
+    ctx.beginPath();
+    ctx.moveTo(baseX, baseY - 0.08);
+    ctx.lineTo(baseX - len * 0.38, baseY);
+    ctx.lineTo(baseX, baseY + 0.08);
+    ctx.closePath();
+    ctx.fill();
   }
 
   private drawDriver(ctx: CanvasRenderingContext2D, hx: number, hy: number, helmetColor: string): void {

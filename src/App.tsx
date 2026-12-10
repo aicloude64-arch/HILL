@@ -48,6 +48,11 @@ const INITIAL_HUD: HudSnapshot = {
   liftCharge: 1,
   liftReady: true,
   liftHeld: false,
+  nitroActive: false,
+  nitroReady: true,
+  nitroCharge: 1,
+  nitroBoostRatio: 0,
+  nitroCooldownSeconds: 0,
 };
 
 function detectTouchDevice(): boolean {
@@ -149,6 +154,7 @@ export default function App() {
     pointerBrakeRef.current = false;
     engineRef.current?.setInputs(false, false);
     engineRef.current?.setLiftHeld(false);
+    engineRef.current?.setNitroHeld(false);
   }, []);
 
   // Persist save changes
@@ -380,6 +386,11 @@ export default function App() {
           if (!e.repeat) {
             engineRef.current?.setLiftHeld(true);
           }
+        } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyN') {
+          e.preventDefault();
+          if (!e.repeat) {
+            engineRef.current?.setNitroHeld(true);
+          }
         }
       }
     };
@@ -393,6 +404,8 @@ export default function App() {
         syncEngineInputs();
       } else if (e.code === 'Space' || e.code === 'KeyW' || e.code === 'ArrowUp') {
         engineRef.current?.setLiftHeld(false);
+      } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyN') {
+        engineRef.current?.setNitroHeld(false);
       }
     };
 
@@ -623,8 +636,8 @@ export default function App() {
           <div className="flex items-center justify-center sm:justify-start">
             <p className="rounded-lg bg-slate-950/80 px-3.5 py-2 text-xs font-medium text-slate-200 shadow">
               {isTouchDevice
-                ? 'Tap Brake, Lift & Gas pedals to climb hills and pull stunts'
-                : 'D / Right Gas · A / Left Brake · Space / W Lift · Esc / P Pause · M Mute'}
+                ? 'Tap Brake, Nitro, Lift & Gas pedals to climb hills and pull stunts'
+                : 'D / Right Gas · A / Left Brake · Shift / N Nitro · Space / W Lift · Esc / P Pause'}
             </p>
           </div>
         </div>
@@ -648,6 +661,9 @@ export default function App() {
           }}
           onLiftChange={(held) => {
             engineRef.current?.setLiftHeld(held);
+          }}
+          onNitroChange={(held) => {
+            engineRef.current?.setNitroHeld(held);
           }}
         />
       )}

@@ -102,7 +102,7 @@ export class SoundEngine {
     this.engineRunning = true;
   }
 
-  public updateEngine(rpmRatio: number, throttleHeld: boolean, hasFuel: boolean): void {
+  public updateEngine(rpmRatio: number, throttleHeld: boolean, hasFuel: boolean, nitroActive = false): void {
     if (this.muted || !this.engineRunning || !this.ctx || !this.engineOsc || !this.engineSubOsc || !this.engineFilter || !this.engineGain) {
       return;
     }
@@ -113,10 +113,13 @@ export class SoundEngine {
       return;
     }
 
-    const clampedRpm = Math.max(0, Math.min(1.2, rpmRatio));
-    const baseFreq = 46 + clampedRpm * 86 + (throttleHeld ? 14 : 0);
-    const filterFreq = 180 + clampedRpm * 420 + (throttleHeld ? 160 : 0);
-    const vol = (0.055 + clampedRpm * 0.055 + (throttleHeld ? 0.03 : 0)) * this.settings.engineVolume;
+    const clampedRpm = Math.max(0, Math.min(1.4, rpmRatio));
+    const nitroPitch = nitroActive ? 34 : 0;
+    const nitroFilter = nitroActive ? 320 : 0;
+    const nitroVol = nitroActive ? 0.035 : 0;
+    const baseFreq = 46 + clampedRpm * 86 + (throttleHeld ? 14 : 0) + nitroPitch;
+    const filterFreq = 180 + clampedRpm * 420 + (throttleHeld ? 160 : 0) + nitroFilter;
+    const vol = (0.055 + clampedRpm * 0.055 + (throttleHeld ? 0.03 : 0) + nitroVol) * this.settings.engineVolume;
 
     this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.05);
     this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);
@@ -353,6 +356,61 @@ export class SoundEngine {
     gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.19);
+  }
+
+  public playNitroIgnite(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || this.settings.engineVolume <= 0.01) return;
+
+    const now = ctx.currentTime;
+    const volScale = Math.max(0.15, this.settings.engineVolume);
+
+    // Rising turbine spool
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.28);
+    osc.frequency.exponentialRampToValueAtTime(260, now + 0.55);
+
+    const oscFilter = ctx.createBiquadFilter();
+    oscFilter.type = 'lowpass';
+    oscFilter.frequency.setValueAtTime(1400, now);
+
+    oscGain.gain.setValueAtTime(0.001, now);
+    oscGain.gain.linearRampToValueAtTime(0.16 * volScale, now + 0.05);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+
+    osc.connect(oscFilter);
+    oscFilter.connect(oscGain);
+    oscGain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.58);
+
+    // Jet whoosh noise burst
+    const bufferSize = Math.floor(ctx.sampleRate * 0.45);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.55));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const noiseFilter = ctx.createBiquadFilter();
+    noiseFilter.type = 'bandpass';
+    noiseFilter.frequency.setValueAtTime(520, now);
+    noiseFilter.frequency.exponentialRampToValueAtTime(1600, now + 0.2);
+    noiseFilter.Q.value = 1.4;
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.22 * volScale, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+
+    noise.connect(noiseFilter);
+    noiseFilter.connect(noiseGain);
+    noiseGain.connect(this.masterGain);
+    noise.start(now);
   }
 
   public playCrash(): void {
