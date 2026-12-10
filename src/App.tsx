@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Gift, Target, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Gift, SlidersHorizontal, Target, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { AudioSettingsModal } from './components/AudioSettingsModal';
 import { DailyModalTab, DailyRewardModal } from './components/DailyRewardModal';
 import { EndModal } from './components/EndModal';
 import { GarageModal } from './components/GarageModal';
@@ -15,8 +16,9 @@ import {
   getHydratedDailyQuests,
   getReadyQuestsCount,
 } from './game/quests';
-import { loadSave, writeSave } from './game/storage';
+import { DEFAULT_AUDIO_SETTINGS, loadSave, writeSave } from './game/storage';
 import {
+  AudioSettings,
   DailyQuestSpec,
   DailyRewardSpec,
   GameState,
@@ -67,6 +69,7 @@ export default function App() {
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [garageOpen, setGarageOpen] = useState(false);
   const [dailyOpen, setDailyOpen] = useState(false);
+  const [audioOpen, setAudioOpen] = useState(false);
   const [dailyTab, setDailyTab] = useState<DailyModalTab>('quests');
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
   const [justClaimedLogin, setJustClaimedLogin] = useState<DailyRewardSpec | null>(null);
@@ -109,6 +112,7 @@ export default function App() {
   const gameStateRef = useRef<GameState>('TITLE_MENU');
   const garageOpenRef = useRef(false);
   const dailyOpenRef = useRef(false);
+  const audioOpenRef = useRef(false);
   const dailyQuestsRef = useRef(save.dailyQuests);
 
   useEffect(() => {
@@ -122,6 +126,10 @@ export default function App() {
   useEffect(() => {
     dailyOpenRef.current = dailyOpen;
   }, [dailyOpen]);
+
+  useEffect(() => {
+    audioOpenRef.current = audioOpen;
+  }, [audioOpen]);
 
   useEffect(() => {
     dailyQuestsRef.current = save.dailyQuests;
@@ -154,6 +162,7 @@ export default function App() {
       totalCoins: save.coins,
     });
     soundRef.current?.setMuted(save.muted);
+    soundRef.current?.setAudioSettings(save.audioSettings);
   }, [save]);
 
   // Mount isolated Canvas simulation loop once
@@ -164,6 +173,7 @@ export default function App() {
 
     const sound = new SoundEngine();
     sound.setMuted(save.muted);
+    sound.setAudioSettings(save.audioSettings);
     soundRef.current = sound;
 
     const engine = new HillClimbEngine(canvas, sound, {
@@ -228,6 +238,7 @@ export default function App() {
   const handleStartRun = useCallback(() => {
     setGarageOpen(false);
     setDailyOpen(false);
+    setAudioOpen(false);
     setJustClaimedLogin(null);
     setJustClaimedQuest(null);
     setRunCompletedQuests([]);
@@ -247,6 +258,7 @@ export default function App() {
   const handleResume = useCallback(() => {
     if (gameStateRef.current !== 'PAUSED') return;
     clearHeldInputs();
+    setAudioOpen(false);
     setGameState('PLAYING');
     engineRef.current?.setState('PLAYING');
   }, [clearHeldInputs]);
@@ -257,6 +269,7 @@ export default function App() {
     setRunCompletedQuests([]);
     setGarageOpen(false);
     setDailyOpen(false);
+    setAudioOpen(false);
     setJustClaimedLogin(null);
     setJustClaimedQuest(null);
     setGameState('TITLE_MENU');
@@ -265,6 +278,18 @@ export default function App() {
 
   const handleToggleMute = useCallback(() => {
     setSave((prev) => ({ ...prev, muted: !prev.muted }));
+  }, []);
+
+  const handleUpdateAudioSettings = useCallback((nextSettings: AudioSettings) => {
+    setSave((prev) => ({ ...prev, audioSettings: nextSettings }));
+  }, []);
+
+  const handleResetAudioSettings = useCallback(() => {
+    setSave((prev) => ({
+      ...prev,
+      muted: false,
+      audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
+    }));
   }, []);
 
   const handleOpenDailyHub = useCallback((initialTab: DailyModalTab) => {
@@ -309,7 +334,9 @@ export default function App() {
 
       if (e.code === 'Escape' || e.code === 'KeyP') {
         e.preventDefault();
-        if (dailyOpenRef.current) {
+        if (audioOpenRef.current) {
+          setAudioOpen(false);
+        } else if (dailyOpenRef.current) {
           setDailyOpen(false);
           setJustClaimedLogin(null);
           setJustClaimedQuest(null);
@@ -323,7 +350,7 @@ export default function App() {
         return;
       }
 
-      if (garageOpenRef.current || dailyOpenRef.current) return;
+      if (garageOpenRef.current || dailyOpenRef.current || audioOpenRef.current) return;
 
       if (e.code === 'Enter' || e.code === 'Space') {
         if (gameStateRef.current === 'TITLE_MENU' || gameStateRef.current === 'GAME_OVER') {
@@ -489,7 +516,7 @@ export default function App() {
       </div>
 
       {/* TITLE SCREEN OVERLAY — positioned cleanly in upper calm sky space */}
-      {gameState === 'TITLE_MENU' && !garageOpen && !dailyOpen && (
+      {gameState === 'TITLE_MENU' && !garageOpen && !dailyOpen && !audioOpen && (
         <div
           className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-8"
           style={{
@@ -570,15 +597,26 @@ export default function App() {
               </div>
             </div>
 
-            {/* Mute toggle */}
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              aria-label={save.muted ? 'Unmute audio' : 'Mute audio'}
-              className="pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-            >
-              {save.muted ? <VolumeX className="h-5 w-5 text-slate-400" /> : <Volume2 className="h-5 w-5" />}
-            </button>
+            {/* Audio settings & Mute toggle */}
+            <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAudioOpen(true)}
+                aria-label="Audio settings"
+                className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950/90 px-3 text-xs sm:text-sm font-bold text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                <SlidersHorizontal className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                <span>Audio</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-label={save.muted ? 'Unmute audio' : 'Mute audio'}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                {save.muted ? <VolumeX className="h-5 w-5 text-slate-400" /> : <Volume2 className="h-5 w-5" />}
+              </button>
+            </div>
           </div>
 
           {/* Single flat control-hint line */}
@@ -615,7 +653,7 @@ export default function App() {
       )}
 
       {/* PAUSE & GAME OVER MODALS */}
-      {(gameState === 'PAUSED' || gameState === 'GAME_OVER') && !garageOpen && !dailyOpen && (
+      {(gameState === 'PAUSED' || gameState === 'GAME_OVER') && !garageOpen && !dailyOpen && !audioOpen && (
         <EndModal
           mode={gameState}
           summary={runSummary}
@@ -628,6 +666,7 @@ export default function App() {
           onRestart={handleStartRun}
           onOpenGarage={() => setGarageOpen(true)}
           onOpenQuests={() => handleOpenDailyHub('quests')}
+          onOpenAudio={() => setAudioOpen(true)}
           onBackToTitle={handleBackToTitle}
         />
       )}
@@ -670,6 +709,21 @@ export default function App() {
             setGarageOpen(true);
           }}
           onStartDrive={handleStartRun}
+        />
+      )}
+
+      {/* DEDICATED AUDIO SETTINGS MODAL */}
+      {audioOpen && (
+        <AudioSettingsModal
+          settings={save.audioSettings}
+          muted={save.muted}
+          onChange={handleUpdateAudioSettings}
+          onToggleMute={handleToggleMute}
+          onReset={handleResetAudioSettings}
+          onPreviewEngine={() => soundRef.current?.playEnginePreview()}
+          onPreviewSuspension={() => soundRef.current?.playSuspensionSqueak(0.75, true)}
+          onPreviewCoin={() => soundRef.current?.playCoin()}
+          onClose={() => setAudioOpen(false)}
         />
       )}
     </div>

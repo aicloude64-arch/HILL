@@ -1,4 +1,4 @@
-import { DailyQuestsState, DailyRewardState, SaveData, StageId, UpgradeLevels, VehicleId } from './types';
+import { AudioSettings, DailyQuestsState, DailyRewardState, SaveData, StageId, UpgradeLevels, VehicleId } from './types';
 
 const STORAGE_KEY = 'crestline_climb_save_v1';
 
@@ -21,6 +21,17 @@ const DEFAULT_DAILY_QUESTS: DailyQuestsState = {
   totalCompleted: 0,
 };
 
+export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
+  engineVolume: 0.8,
+  suspensionVolume: 0.8,
+  coinVolume: 0.85,
+};
+
+function clampUnit(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(1, Math.round(value * 100) / 100));
+}
+
 export function createDefaultSave(): SaveData {
   return {
     coins: 200,
@@ -41,6 +52,7 @@ export function createDefaultSave(): SaveData {
     },
     dailyReward: { ...DEFAULT_DAILY_REWARD },
     dailyQuests: { ...DEFAULT_DAILY_QUESTS },
+    audioSettings: { ...DEFAULT_AUDIO_SETTINGS },
     muted: false,
   };
 }
@@ -115,6 +127,11 @@ export function loadSave(): SaveData {
           typeof rawQuests?.totalCompleted === 'number' && Number.isFinite(rawQuests.totalCompleted)
             ? Math.max(0, Math.floor(rawQuests.totalCompleted))
             : 0,
+      },
+      audioSettings: {
+        engineVolume: clampUnit(parsed.audioSettings?.engineVolume, fallback.audioSettings.engineVolume),
+        suspensionVolume: clampUnit(parsed.audioSettings?.suspensionVolume, fallback.audioSettings.suspensionVolume),
+        coinVolume: clampUnit(parsed.audioSettings?.coinVolume, fallback.audioSettings.coinVolume),
       },
       muted: Boolean(parsed.muted),
     };

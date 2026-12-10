@@ -57,6 +57,12 @@ export interface DailyQuestsState {
   totalCompleted: number;
 }
 
+export interface AudioSettings {
+  engineVolume: number;
+  suspensionVolume: number;
+  coinVolume: number;
+}
+
 export interface SaveData {
   coins: number;
   freeParts: number;
@@ -68,6 +74,7 @@ export interface SaveData {
   bestDistances: Record<StageId, number>;
   dailyReward: DailyRewardState;
   dailyQuests: DailyQuestsState;
+  audioSettings: AudioSettings;
   muted: boolean;
 }
 

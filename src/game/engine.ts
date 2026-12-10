@@ -490,10 +490,13 @@ export class HillClimbEngine {
           fSpring += over * kSpring * 3.8;
         }
 
-        // Landing thud audio + dust burst on fresh touchdown
+        // Landing thud & suspension squeak audio + dust burst on fresh touchdown
         if (!prevContacts[i] && vNorm < -3.2 && !isDemo) {
           const impact = Math.min(1, Math.abs(vNorm) / 14);
           this.sound.playLand(impact);
+          if (impact > 0.25) {
+            this.sound.playSuspensionSqueak(impact);
+          }
           if (impact > 0.38) {
             this.shakeMag = Math.max(this.shakeMag, impact * 0.35);
           }
@@ -508,6 +511,8 @@ export class HillClimbEngine {
             0.14,
             0.7
           );
+        } else if (!isDemo && comp > this.vehicle.suspensionTravel * 0.78 && vNorm < -2.4) {
+          this.sound.playSuspensionSqueak(Math.min(1, comp / this.vehicle.suspensionRest));
         }
 
         const fNx = fSpring * surf.nx;

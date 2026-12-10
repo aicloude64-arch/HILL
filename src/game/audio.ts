@@ -1,3 +1,5 @@
+import { AudioSettings } from './types';
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -6,8 +8,14 @@ export class SoundEngine {
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private muted = false;
+  private settings: AudioSettings = {
+    engineVolume: 0.8,
+    suspensionVolume: 0.8,
+    coinVolume: 0.85,
+  };
   private engineRunning = false;
   private lastCoinTime = 0;
+  private lastSqueakTime = 0;
   private coinStreak = 0;
 
   public setMuted(muted: boolean): void {
@@ -17,6 +25,17 @@ export class SoundEngine {
     }
     if (muted) {
       this.stopEngine();
+    }
+  }
+
+  public setAudioSettings(settings: AudioSettings): void {
+    this.settings = {
+      engineVolume: Math.max(0, Math.min(1, settings.engineVolume)),
+      suspensionVolume: Math.max(0, Math.min(1, settings.suspensionVolume)),
+      coinVolume: Math.max(0, Math.min(1, settings.coinVolume)),
+    };
+    if (this.engineGain && this.ctx && this.engineRunning && this.settings.engineVolume <= 0.01) {
+      this.engineGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.03);
     }
   }
 
@@ -89,7 +108,7 @@ export class SoundEngine {
     }
 
     const now = this.ctx.currentTime;
-    if (!hasFuel) {
+    if (!hasFuel || this.settings.engineVolume <= 0.01) {
       this.engineGain.gain.setTargetAtTime(0.0001, now, 0.08);
       return;
     }
@@ -97,12 +116,53 @@ export class SoundEngine {
     const clampedRpm = Math.max(0, Math.min(1.2, rpmRatio));
     const baseFreq = 46 + clampedRpm * 86 + (throttleHeld ? 14 : 0);
     const filterFreq = 180 + clampedRpm * 420 + (throttleHeld ? 160 : 0);
-    const vol = 0.055 + clampedRpm * 0.055 + (throttleHeld ? 0.03 : 0);
+    const vol = (0.055 + clampedRpm * 0.055 + (throttleHeld ? 0.03 : 0)) * this.settings.engineVolume;
 
     this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.05);
     this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);
     this.engineFilter.frequency.setTargetAtTime(filterFreq, now, 0.06);
-    this.engineGain.gain.setTargetAtTime(vol, now, 0.05);
+    this.engineGain.gain.setTargetAtTime(Math.max(0.0001, vol), now, 0.05);
+  }
+
+  public playEnginePreview(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || this.settings.engineVolume <= 0.01) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const subOsc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(56, now);
+    osc.frequency.exponentialRampToValueAtTime(128, now + 0.18);
+    osc.frequency.exponentialRampToValueAtTime(62, now + 0.42);
+
+    subOsc.type = 'triangle';
+    subOsc.frequency.setValueAtTime(28, now);
+    subOsc.frequency.exponentialRampToValueAtTime(64, now + 0.18);
+    subOsc.frequency.exponentialRampToValueAtTime(31, now + 0.42);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(240, now);
+    filter.frequency.exponentialRampToValueAtTime(620, now + 0.18);
+    filter.frequency.exponentialRampToValueAtTime(240, now + 0.42);
+
+    const peak = Math.max(0.001, 0.14 * this.settings.engineVolume);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+
+    osc.connect(filter);
+    subOsc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+
+    osc.start(now);
+    subOsc.start(now);
+    osc.stop(now + 0.45);
+    subOsc.stop(now + 0.45);
   }
 
   public stopEngine(): void {
@@ -129,7 +189,7 @@ export class SoundEngine {
 
   public playCoin(): void {
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
+    if (!ctx || !this.masterGain || this.settings.coinVolume <= 0.01) return;
 
     const now = ctx.currentTime;
     if (now - this.lastCoinTime < 0.45) {
@@ -149,7 +209,8 @@ export class SoundEngine {
     osc.frequency.setValueAtTime(f1, now);
     osc.frequency.setValueAtTime(f2, now + 0.055);
 
-    gain.gain.setValueAtTime(0.18, now);
+    const peak = Math.max(0.001, 0.2 * this.settings.coinVolume);
+    gain.gain.setValueAtTime(peak, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
 
     osc.connect(gain);
@@ -202,7 +263,7 @@ export class SoundEngine {
 
   public playLand(intensity: number): void {
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
+    if (!ctx || !this.masterGain || this.settings.suspensionVolume <= 0.01) return;
 
     const now = ctx.currentTime;
     const clamped = Math.max(0.2, Math.min(1, intensity));
@@ -212,13 +273,61 @@ export class SoundEngine {
     osc.frequency.setValueAtTime(115 * (0.85 + clamped * 0.3), now);
     osc.frequency.exponentialRampToValueAtTime(34, now + 0.14);
 
-    gain.gain.setValueAtTime(0.24 * clamped, now);
+    const peak = Math.max(0.001, 0.26 * clamped * this.settings.suspensionVolume);
+    gain.gain.setValueAtTime(peak, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
 
     osc.connect(gain);
     gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.16);
+  }
+
+  public playSuspensionSqueak(intensity = 0.65, forcePreview = false): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain || this.settings.suspensionVolume <= 0.01) return;
+
+    const now = ctx.currentTime;
+    if (!forcePreview && now - this.lastSqueakTime < 0.18) return;
+    this.lastSqueakTime = now;
+
+    const clamped = Math.max(0.2, Math.min(1, intensity));
+    const pitchBase = 920 + Math.random() * 260;
+
+    const osc = ctx.createOscillator();
+    const mod = ctx.createOscillator();
+    const modGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(pitchBase, now);
+    osc.frequency.exponentialRampToValueAtTime(pitchBase * 1.38, now + 0.055);
+    osc.frequency.exponentialRampToValueAtTime(pitchBase * 0.86, now + 0.13);
+
+    mod.type = 'sine';
+    mod.frequency.setValueAtTime(34, now);
+    modGain.gain.setValueAtTime(42, now);
+    mod.connect(modGain);
+    modGain.connect(osc.frequency);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1350, now);
+    filter.Q.setValueAtTime(3.2, now);
+
+    const peak = Math.max(0.001, 0.16 * clamped * this.settings.suspensionVolume);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+
+    mod.start(now);
+    osc.start(now);
+    mod.stop(now + 0.15);
+    osc.stop(now + 0.15);
   }
 
   public playLift(): void {
