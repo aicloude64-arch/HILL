@@ -1,6 +1,6 @@
 # Crestline Climb — 2D Off-Road Hill Climbing Game (Android APK)
 
-**Crestline Climb** is a 2D physics off-road hill-climbing racing game built for Android and mobile touchscreens. Climb steep low-gravity ridges, launch over cliffs with the hydraulic **LIFT** boost, land backflips and wheelies, collect fuel cans & coins, and upgrade vehicles across multiple stages.
+**Crestline Climb** is a 2D physics off-road hill-climbing racing game built for Android and mobile touchscreens. Climb steep low-gravity ridges, fire **Nitro Boost** & hydraulic **Lift** jumps over cliffs, land backflips and wheelies, battle dynamic snowstorms and desert dust gusts, earn daily rewards & trophy milestones, and tune your vehicles across four distinct biomes.
 
 ---
 
@@ -16,38 +16,82 @@
 
 ---
 
-## How to Play on Phone (With Screenshots)
+## Game Features & Screenshots
 
-### 1. Title Screen — Start or Open Garage
+### 1. Title Screen & Quick Hub
 ![Crestline Climb Title Screen](docs/screenshots/01-title-screen.png)
 
-- Tap **Drive Now** to start climbing right away.
-- Tap **Garage & Stages** to upgrade your vehicle or switch tracks.
-- Tap the **Speaker** icon in the top-right corner anytime to mute or unmute game sound.
+- Tap **Drive Now** to jump straight onto your active biome.
+- Open **Garage & Stages**, **Daily Quests**, **Daily Login**, or the **Trophy Room** directly from the title screen (badges light up green when rewards are ready to claim).
+- Adjust individual sound sliders via **Audio** or tap the **Speaker** button to mute/unmute anytime.
 
 ---
 
-### 2. Driving, Stunts & Touch Controls
-![Crestline Climb Gameplay and Phone Controls](docs/screenshots/04-gameplay-controls.png)
+### 2. Touch Controls, Nitro Boost & Dynamic Snow (Arctic Peaks)
+![Crestline Climb Arctic Snow Gameplay and Touch Controls](docs/screenshots/04-gameplay-controls.png)
 
-Use the three touch pedals at the bottom of the screen:
-- **GAS (Bottom Right — Hold to Drive):** Press and hold to accelerate up hills. While airborne, holding **GAS** tilts the nose **up/back** to pull **Backflips**.
-- **BRAKE (Bottom Left — Hold to Slow):** Press and hold to slow down on steep drops or reverse. While airborne, holding **BRAKE** tilts the nose **down/forward** to pull **Frontflips** and level out before landing.
-- **LIFT (Beside Gas — Tap to Jump):** Tap **LIFT** to fire a hydraulic jump boost over steep ridges, obstacles, or bad landings. It automatically recharges after 2 seconds.
-- **Top HUD (Fuel, Distance & Coins):** Watch your **FUEL** meter at the top-left—pick up red **Fuel Canisters** along the track before your tank hits `0%`, and don't land upside down on the driver's helmet!
-- **Top-Right Buttons:** Tap **Mute** or **Pause** anytime during a run.
+Built for smooth multi-touch landscape play on phones with four tactile pedals along the bottom corners:
+- **GAS (Bottom Right):** Hold to accelerate up steep grades. While airborne, holding **GAS** pitches the nose up/back for **Backflips**.
+- **LIFT (Beside Gas):** Tap to trigger a hydraulic suspension jump over jagged crests, rocks, or bad landings (recharges automatically).
+- **NITRO (Beside Brake):** Tap or hold to fire an afterburner surge with a live cooldown gauge for extra climbing torque and jump speed. Collect glowing blue **Nitro Canisters** on the trail to top up your charge.
+- **BRAKE (Bottom Left):** Hold to slow down or reverse on steep drops. While airborne, holding **BRAKE** levels the nose down/forward for **Frontflips** and clean landings.
+- **Top HUD:** Track **FUEL %** (grab red fuel cans before hitting `0%`), **Distance & Stage Best**, **Coins**, speed, and active stunt cues (**Air Control Active**, **Wheelie Balance**, **Nitro Surge**).
 
 ---
 
-### 3. Garage — Upgrade & Unlock Vehicles
+### 3. Dynamic Desert Dust & Biome Weather
+![Crestline Climb Desert Dust Storm Gameplay](docs/screenshots/05-desert-dust-nitro.png)
+
+Every biome reacts dynamically with multi-layered parallax weather particles, themed terrain props, and tire kickup effects:
+- **Arctic Peaks:** Falling snowflakes, frosty atmosphere mist, snow-capped pines, icy boulders, slick glacier traction, and snow tire spray.
+- **Red Rock Desert:** Wind-whipped blowing dust streaks, warm canyon sand haze, desert cacti, and dusty red-rock landings.
+- **Meadow Ridge & Lunar Basin:** Floating sunlight motes across grassy hills and cosmic starlight glints over low-gravity moon craters.
+
+---
+
+### 4. Garage — Vehicles & Upgrades (With Free Parts)
 ![Crestline Climb Garage and Vehicle Upgrades](docs/screenshots/02-garage-upgrades.png)
 
-- Spend the coins you earn from climbs, coin pickups, and flips to upgrade **Engine**, **Suspension**, **Tires**, and **Fuel Tank** (up to Level 5).
-- Unlock new rides in the Garage: **Trail Jeep 4x4**, **Scrambler Moto**, and **Apex Dune Buggy**.
+- Unlock and drive three physics-tuned rides: **Trail Jeep 4x4**, **Scrambler Moto**, and **Apex Dune Buggy**.
+- Upgrade **Engine**, **Suspension**, **Tires**, and **Fuel Tank** up to Level 5 using earned coins—or install **Free Vehicle Parts** earned from Daily Login streaks and Trophy milestones at zero coin cost.
 
 ---
 
-### 4. Stages — Climb Harder Low-Gravity Tracks
+### 5. Stages — Four Distinct Biomes
 ![Crestline Climb Stages Selection](docs/screenshots/03-stages.png)
 
-- Switch to the **Stages** tab to unlock **Red Rock Canyon** and **Lunar Basin**, each with lower gravity, steeper ridges, and bigger stunt airtime.
+Switch to the **Stages** tab to unlock all four tracks, each with unique gravity, grip, and terrain geometry:
+- **Meadow Ridge (`1.0g`):** Rolling grassy crests and balanced grip.
+- **Red Rock Desert (`1.05g`):** Sandstone drops and blowing desert dust gusts.
+- **Arctic Peaks (`0.97g`):** Falling snow, icy boulders, and slick frosty climbs.
+- **Lunar Basin (`0.4g`):** Ultra-low gravity craters for massive stunt airtime.
+
+---
+
+### 6. Daily Quests — Driving Challenges
+![Crestline Climb Daily Quests](docs/screenshots/06-daily-quests.png)
+
+- Complete rotating daily challenges for **Airtime Distance**, **Clean Backflips**, **Wheelies**, **Climb Distance**, and **Fuel Can** pickups.
+- Claim bonus coin payouts right after runs or from the title menu. Quests reset automatically at midnight.
+
+---
+
+### 7. Daily Login Streak Rewards
+![Crestline Climb Daily Login Rewards](docs/screenshots/07-daily-login.png)
+
+- Claim a **7-day streak calendar** featuring escalating **coin bonuses** and **Free Vehicle Parts** (Day 2, Day 4, Day 6, and the Day 7 Mega Cache).
+
+---
+
+### 8. Achievements Trophy Room
+![Crestline Climb Trophy Room](docs/screenshots/08-trophy-room.png)
+
+- Track career totals for **Distance Climbed**, **Flips Landed**, and **Vehicle Upgrades Installed** across Bronze, Silver, and Gold milestones.
+- Filter trophies by category (**All**, **Distance**, **Flips**, **Upgrades**) and claim coin + free part rewards as you hit career milestones.
+
+---
+
+### 9. Dedicated Audio Settings Panel
+![Crestline Climb Audio Settings](docs/screenshots/09-audio-settings.png)
+
+- Fine-tune procedural sound effects independently with dedicated sliders and instant **Test** buttons for **Engine Roar**, **Suspension Squeaks**, and **Coin Jingles**, plus one-tap **Mute All** and **Reset**.

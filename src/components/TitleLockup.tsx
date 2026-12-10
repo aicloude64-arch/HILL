@@ -5,7 +5,7 @@ export const TitleLockup: React.FC = () => {
     <div className="flex flex-col items-start select-none">
       <svg
         viewBox="0 0 540 124"
-        className="w-full max-w-[460px] h-auto drop-shadow-[0_6px_18px_rgba(2,6,23,0.45)]"
+        className="w-full max-w-[290px] sm:max-w-[380px] md:max-w-[440px] h-auto drop-shadow-[0_6px_18px_rgba(2,6,23,0.45)]"
         role="img"
         aria-label="Crestline Climb"
       >

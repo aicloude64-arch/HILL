@@ -593,52 +593,67 @@ export default function App() {
       {/* TITLE SCREEN OVERLAY — positioned cleanly in upper calm sky space */}
       {gameState === 'TITLE_MENU' && !garageOpen && !dailyOpen && !trophyOpen && !audioOpen && (
         <div
-          className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-8"
+          className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-6 md:p-8"
           style={{
-            paddingLeft: 'max(1rem, env(safe-area-inset-left))',
-            paddingRight: 'max(1rem, env(safe-area-inset-right))',
-            paddingTop: 'max(1rem, env(safe-area-inset-top))',
-            paddingBottom: 'max(1rem, env(safe-area-inset-bottom))',
+            paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
+            paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
+            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
           }}
         >
-          <div className="flex items-start justify-between gap-4">
-            <div className="pointer-events-auto max-w-3xl">
+          <div className="relative flex flex-col gap-2">
+            {/* Top-right Audio & Mute anchored cleanly without squishing title lockup */}
+            <div className="pointer-events-auto absolute right-0 top-0 z-10 flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAudioOpen(true)}
+                aria-label="Audio settings"
+                className="flex h-10 sm:h-11 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950/90 px-2.5 sm:px-3 text-xs sm:text-sm font-bold text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                <SlidersHorizontal className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                <span className="hidden min-[420px]:inline">Audio</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleMute}
+                aria-label={save.muted ? 'Unmute audio' : 'Mute audio'}
+                className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              >
+                {save.muted ? <VolumeX className="h-5 w-5 text-slate-400" /> : <Volume2 className="h-5 w-5" />}
+              </button>
+            </div>
+
+            <div className="pointer-events-auto max-w-3xl pr-24 min-[420px]:pr-36">
               <TitleLockup />
 
               {/* Unboxed setup summary */}
-              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm font-semibold text-white drop-shadow-[0_2px_4px_rgba(2,6,23,0.85)]">
+              <div className="mt-2 sm:mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm font-semibold text-white drop-shadow-[0_2px_4px_rgba(2,6,23,0.85)]">
                 <span>{currentVehicle.name}</span>
-                <span aria-hidden="true">·</span>
-                <span>{currentStage.name}</span>
-                <span aria-hidden="true">·</span>
+                <span className="text-slate-200">{currentStage.name}</span>
                 <span className="tabular-nums">Best {stageBest}m</span>
-                <span aria-hidden="true">·</span>
                 <span className="font-mono text-amber-300 tabular-nums">
                   {save.coins.toLocaleString()} coins
                 </span>
                 {save.freeParts > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono text-emerald-300 tabular-nums">
-                      {save.freeParts} free {save.freeParts === 1 ? 'part' : 'parts'}
-                    </span>
-                  </>
+                  <span className="font-mono text-emerald-300 tabular-nums">
+                    {save.freeParts} free {save.freeParts === 1 ? 'part' : 'parts'}
+                  </span>
                 )}
               </div>
 
-              {/* Primary CTA + Garage + Daily Quests & Login Actions */}
-              <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              {/* Primary CTA + Garage + Daily Quests & Login + Trophies */}
+              <div className="mt-3 sm:mt-4 flex flex-wrap items-center gap-2 sm:gap-2.5">
                 <button
                   type="button"
                   onClick={handleStartRun}
-                  className="whitespace-nowrap shrink-0 rounded-xl bg-amber-500 px-6 py-3 font-display text-2xl font-extrabold tracking-wide text-slate-950 shadow-xl transition-transform duration-150 hover:scale-[1.02] hover:bg-amber-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="whitespace-nowrap shrink-0 rounded-xl bg-amber-500 px-5 py-2 sm:px-6 sm:py-2.5 font-display text-xl sm:text-2xl font-extrabold tracking-wide text-slate-950 shadow-xl transition-transform duration-150 hover:scale-[1.02] hover:bg-amber-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   Drive Now
                 </button>
                 <button
                   type="button"
                   onClick={() => setGarageOpen(true)}
-                  className="flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 px-4 py-3 text-sm font-bold text-white shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   <Wrench className="h-4 w-4 text-amber-400" />
                   <span>Garage & Stages</span>
@@ -646,7 +661,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleOpenDailyHub('quests')}
-                  className={`flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border px-4 py-3 text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     readyQuestsCount > 0
                       ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
                       : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-800'
@@ -660,7 +675,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleOpenDailyHub('login')}
-                  className={`flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     dailyStatus.canClaimToday
                       ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
                       : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-800'
@@ -672,7 +687,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleOpenTrophies}
-                  className={`flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     readyTrophiesCount > 0
                       ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
                       : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-800'
@@ -687,32 +702,11 @@ export default function App() {
                 </button>
               </div>
             </div>
-
-            {/* Audio settings & Mute toggle */}
-            <div className="pointer-events-auto flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setAudioOpen(true)}
-                aria-label="Audio settings"
-                className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950/90 px-3 text-xs sm:text-sm font-bold text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              >
-                <SlidersHorizontal className="h-4 w-4 text-amber-400" aria-hidden="true" />
-                <span>Audio</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={save.muted ? 'Unmute audio' : 'Mute audio'}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              >
-                {save.muted ? <VolumeX className="h-5 w-5 text-slate-400" /> : <Volume2 className="h-5 w-5" />}
-              </button>
-            </div>
           </div>
 
           {/* Single flat control-hint line */}
           <div className="flex items-center justify-center sm:justify-start">
-            <p className="rounded-lg bg-slate-950/80 px-3.5 py-2 text-xs font-medium text-slate-200 shadow">
+            <p className="rounded-lg bg-slate-950/80 px-3 py-1.5 text-[11px] sm:text-xs font-medium text-slate-200 shadow">
               {isTouchDevice
                 ? 'Tap Brake, Nitro, Lift & Gas pedals to climb hills and pull stunts'
                 : 'D / Right Gas · A / Left Brake · Shift / N Nitro · Space / W Lift · Esc / P Pause'}

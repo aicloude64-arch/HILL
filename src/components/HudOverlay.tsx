@@ -151,21 +151,26 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       </div>
 
       {/* Bottom Row: Compact Corner Tactile Pedals + NITRO + LIFT */}
-      <div className="flex items-end justify-between gap-2 sm:gap-3">
+      <div className="flex items-end justify-between gap-1.5 sm:gap-3">
         {/* Left cluster: BRAKE + NITRO */}
-        <div className="flex items-end gap-2 sm:gap-3">
+        <div className="flex items-end gap-1.5 sm:gap-3">
           {/* Brake / Pitch Down Pedal */}
           <button
             type="button"
             onPointerDown={(e) => {
               e.preventDefault();
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore if synthetic pointer
+              }
               onBrakeChange(true);
             }}
             onPointerUp={() => onBrakeChange(false)}
-            onPointerLeave={() => onBrakeChange(false)}
             onPointerCancel={() => onBrakeChange(false)}
+            onLostPointerCapture={() => onBrakeChange(false)}
             aria-label="Brake or tilt forward"
-            className={`pointer-events-auto touch-none flex flex-col items-center justify-center rounded-xl border-2 px-4 sm:px-5 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+            className={`pointer-events-auto touch-none flex flex-col items-center justify-center rounded-xl border-2 px-3.5 sm:px-5 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
               hud.brakeHeld
                 ? 'translate-y-1 scale-95 border-red-400 bg-red-600 text-white'
                 : 'border-slate-600 bg-slate-900/90 text-slate-100 hover:bg-slate-800'
@@ -184,11 +189,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             type="button"
             onPointerDown={(e) => {
               e.preventDefault();
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore if synthetic pointer
+              }
               onNitroChange(true);
             }}
             onPointerUp={() => onNitroChange(false)}
-            onPointerLeave={() => onNitroChange(false)}
             onPointerCancel={() => onNitroChange(false)}
+            onLostPointerCapture={() => onNitroChange(false)}
             aria-label={
               hud.nitroActive
                 ? `Nitro boosting, ${hud.nitroCooldownSeconds.toFixed(1)} seconds left`
@@ -196,7 +206,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 ? 'Activate nitro boost'
                 : `Nitro recharging, ${hud.nitroCooldownSeconds.toFixed(1)} seconds`
             }
-            className={`pointer-events-auto touch-none relative overflow-hidden flex min-w-[92px] sm:min-w-[106px] flex-col items-center justify-center rounded-xl border-2 px-3.5 sm:px-4 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+            className={`pointer-events-auto touch-none relative overflow-hidden flex min-w-[84px] sm:min-w-[106px] flex-col items-center justify-center rounded-xl border-2 px-3 sm:px-4 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
               hud.nitroActive
                 ? 'scale-[1.03] border-yellow-300 bg-orange-500 text-slate-950'
                 : hud.nitroReady
@@ -249,18 +259,23 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         </div>
 
         {/* Right cluster: LIFT + GAS */}
-        <div className="flex items-end gap-2 sm:gap-3">
+        <div className="flex items-end gap-1.5 sm:gap-3">
           <button
             type="button"
             onPointerDown={(e) => {
               e.preventDefault();
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore if synthetic pointer
+              }
               onLiftChange(true);
             }}
             onPointerUp={() => onLiftChange(false)}
-            onPointerLeave={() => onLiftChange(false)}
             onPointerCancel={() => onLiftChange(false)}
+            onLostPointerCapture={() => onLiftChange(false)}
             aria-label="Hydraulic lift jump"
-            className={`pointer-events-auto touch-none relative overflow-hidden flex flex-col items-center justify-center rounded-xl border-2 px-4 sm:px-5 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
+            className={`pointer-events-auto touch-none relative overflow-hidden flex flex-col items-center justify-center rounded-xl border-2 px-3.5 sm:px-5 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
               hud.liftHeld && hud.liftReady
                 ? 'translate-y-1 scale-95 border-sky-300 bg-sky-500 text-slate-950'
                 : hud.liftReady
@@ -286,13 +301,18 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             type="button"
             onPointerDown={(e) => {
               e.preventDefault();
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore if synthetic pointer
+              }
               onGasChange(true);
             }}
             onPointerUp={() => onGasChange(false)}
-            onPointerLeave={() => onGasChange(false)}
             onPointerCancel={() => onGasChange(false)}
+            onLostPointerCapture={() => onGasChange(false)}
             aria-label="Gas or tilt back"
-            className={`pointer-events-auto touch-none flex flex-col items-center justify-center rounded-xl border-2 px-5 sm:px-6 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+            className={`pointer-events-auto touch-none flex flex-col items-center justify-center rounded-xl border-2 px-4 sm:px-6 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
               hud.gasHeld
                 ? 'translate-y-1 scale-95 border-emerald-300 bg-emerald-600 text-white'
                 : 'border-slate-600 bg-slate-900/90 text-slate-100 hover:bg-slate-800'

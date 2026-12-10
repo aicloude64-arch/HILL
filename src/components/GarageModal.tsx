@@ -56,16 +56,16 @@ export const GarageModal: React.FC<GarageModalProps> = ({
     >
       <div className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-2.5 sm:px-6 sm:py-3.5">
-          <div className="flex items-center gap-3 sm:gap-6">
-            <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
+        <div className="flex items-center justify-between gap-2 sm:gap-3 border-b border-slate-800 px-3.5 py-2 sm:px-6 sm:py-3">
+          <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+            <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
               Garage & Stages
             </h2>
-            <div className="flex items-center gap-1 rounded-lg bg-slate-950 p-1">
+            <div className="hidden min-[560px]:flex items-center gap-1 rounded-lg bg-slate-950 p-1">
               <button
                 type="button"
                 onClick={() => setTab('vehicles')}
-                className={`whitespace-nowrap shrink-0 rounded-md px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
                   tab === 'vehicles'
                     ? 'bg-amber-500 text-slate-950'
                     : 'text-slate-300 hover:text-white'
@@ -76,7 +76,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
               <button
                 type="button"
                 onClick={() => setTab('stages')}
-                className={`whitespace-nowrap shrink-0 rounded-md px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
                   tab === 'stages'
                     ? 'bg-amber-500 text-slate-950'
                     : 'text-slate-300 hover:text-white'
@@ -87,17 +87,17 @@ export const GarageModal: React.FC<GarageModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
             {save.freeParts > 0 && (
               <div
-                className="flex items-center gap-1 font-mono text-sm sm:text-base font-bold text-emerald-300 tabular-nums whitespace-nowrap"
+                className="hidden min-[440px]:flex items-center gap-1 font-mono text-xs sm:text-base font-bold text-emerald-300 tabular-nums whitespace-nowrap"
                 title="Free vehicle parts ready to install"
               >
-                <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <Wrench className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
                 <span>{save.freeParts} free</span>
               </div>
             )}
-            <div className="flex items-center gap-1.5 font-mono text-base font-bold text-amber-300 tabular-nums">
+            <div className="flex items-center gap-1.5 font-mono text-sm sm:text-base font-bold text-amber-300 tabular-nums">
               <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" aria-hidden="true">
                 <circle cx="10" cy="10" r="8.5" fill="#FACC15" stroke="#92400E" strokeWidth="2" />
                 <circle cx="10" cy="10" r="4.5" fill="#FEF08A" />
@@ -108,19 +108,41 @@ export const GarageModal: React.FC<GarageModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close garage"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
+        {/* Portrait-only compact tabs bar */}
+        <div className="flex min-[560px]:hidden items-center gap-1 border-b border-slate-800/80 bg-slate-950/70 px-3 py-1.5">
+          <button
+            type="button"
+            onClick={() => setTab('vehicles')}
+            className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+              tab === 'vehicles' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Vehicles & Tuning
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('stages')}
+            className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+              tab === 'stages' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
+            }`}
+          >
+            Stages
+          </button>
+        </div>
+
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-4 py-3.5 sm:px-6 sm:py-4">
+        <div className="flex-1 overflow-y-auto px-3.5 py-3 sm:px-6 sm:py-4">
           {tab === 'vehicles' ? (
-            <div className="space-y-6">
+            <div className="space-y-4 sm:space-y-5">
               {/* Vehicle Selector Strip */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2.5 sm:gap-3 sm:grid-cols-3">
                 {VEHICLE_ORDER.map((vid) => {
                   const spec = VEHICLES[vid];
                   const unlocked = save.unlockedVehicles.includes(vid);
@@ -136,7 +158,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                         else if (canAfford) onUnlockVehicle(vid);
                       }}
                       disabled={!unlocked && !canAfford}
-                      className={`flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                      className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 sm:p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                         selected
                           ? 'border-amber-400 bg-slate-800'
                           : unlocked
@@ -147,7 +169,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                       }`}
                     >
                       <div className="flex w-full items-center justify-between">
-                        <span className="font-bold text-white">{spec.name}</span>
+                        <span className="text-sm sm:text-base font-bold text-white">{spec.name}</span>
                         {selected ? (
                           <Check className="h-4 w-4 text-amber-400" />
                         ) : !unlocked ? (
@@ -155,11 +177,11 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                         ) : null}
                       </div>
 
-                      <div className="flex w-full justify-center py-1">
-                        <VehiclePreview vehicleId={vid} className="h-16 w-28" />
+                      <div className="flex w-full justify-center py-0.5">
+                        <VehiclePreview vehicleId={vid} className="h-12 w-24 sm:h-14 sm:w-28" />
                       </div>
 
-                      <p className="text-xs leading-relaxed text-slate-400">{spec.tagline}</p>
+                      <p className="text-xs leading-snug text-slate-400">{spec.tagline}</p>
 
                       {!unlocked && (
                         <div className="mt-auto pt-1 font-mono text-xs font-bold text-amber-300 tabular-nums">
@@ -172,7 +194,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
               </div>
 
               {/* Divider */}
-              <div className="border-t border-slate-800 pt-5">
+              <div className="border-t border-slate-800 pt-4">
                 <div className="mb-4 flex items-baseline justify-between gap-2">
                   <h3 className="text-base font-bold text-white">
                     {activeVehicle.name} Upgrades

@@ -66,23 +66,23 @@ export const TrophyRoomModal: React.FC<TrophyRoomModalProps> = ({
     >
       <div className="flex max-h-[96dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 border-b border-slate-800 px-3.5 py-1.5 sm:px-5 sm:py-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3.5 py-1.5 sm:px-5 sm:py-2.5">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
               Trophy Room
             </h2>
             <span className="font-mono text-xs sm:text-sm font-bold text-amber-300 tabular-nums whitespace-nowrap">
-              {unlockedCount}/{achievements.length} Unlocked
+              {unlockedCount}/{achievements.length}
             </span>
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg bg-slate-950 p-1">
+          <div className="hidden min-[560px]:flex items-center gap-1 rounded-lg bg-slate-950 p-1">
             {FILTER_OPTIONS.map((opt) => (
               <button
                 key={opt}
                 type="button"
                 onClick={() => setFilter(opt)}
-                className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`whitespace-nowrap shrink-0 rounded-md px-2 sm:px-2.5 py-1 text-xs font-semibold transition-colors ${
                   filter === opt
                     ? 'bg-amber-500 text-slate-950'
                     : 'text-slate-300 hover:text-white'
@@ -93,9 +93,9 @@ export const TrophyRoomModal: React.FC<TrophyRoomModalProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {save.freeParts > 0 && (
-              <div className="hidden min-[580px]:flex items-center gap-1 font-mono text-xs sm:text-sm font-bold text-emerald-300 tabular-nums whitespace-nowrap">
+              <div className="hidden lg:flex items-center gap-1 font-mono text-xs sm:text-sm font-bold text-emerald-300 tabular-nums whitespace-nowrap">
                 <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{save.freeParts} free</span>
               </div>
@@ -116,6 +116,24 @@ export const TrophyRoomModal: React.FC<TrophyRoomModalProps> = ({
               <X className="h-5 w-5" />
             </button>
           </div>
+        </div>
+
+        {/* Portrait-only compact filter bar */}
+        <div className="flex min-[560px]:hidden items-center gap-1 border-b border-slate-800/80 bg-slate-950/70 px-3 py-1.5 overflow-x-auto">
+          {FILTER_OPTIONS.map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              onClick={() => setFilter(opt)}
+              className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                filter === opt
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              {opt}
+            </button>
+          ))}
         </div>
 
         {/* Career Milestone Totals Bar */}

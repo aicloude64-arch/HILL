@@ -38,7 +38,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
   const pct = Math.round(value * 100);
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl border border-slate-800 bg-slate-950/65 px-3.5 py-2 sm:px-4 sm:py-2.5">
+    <div className="flex flex-col gap-1 rounded-xl border border-slate-800 bg-slate-950/65 px-3.5 py-1.5 sm:px-4 sm:py-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-amber-400 shrink-0" aria-hidden="true">
@@ -60,7 +60,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
             type="button"
             onClick={onPreview}
             disabled={muted || pct === 0}
-            className="whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+            className="whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
           >
             Test
           </button>
@@ -76,7 +76,7 @@ const ChannelRow: React.FC<ChannelRowProps> = ({
         value={pct}
         onChange={(e) => onChange(Number(e.target.value) / 100)}
         aria-label={`${label} volume`}
-        className="h-5 w-full cursor-pointer accent-amber-500"
+        className="h-4 w-full cursor-pointer accent-amber-500"
       />
     </div>
   );
@@ -108,7 +108,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
     >
       <div className="flex max-h-[95dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-2 sm:px-5 sm:py-2.5">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-1.5 sm:px-5 sm:py-2.5">
           <div className="flex items-baseline gap-2.5 min-w-0">
             <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
               Audio Settings
@@ -122,7 +122,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
             <button
               type="button"
               onClick={onToggleMute}
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                 muted
                   ? 'border-red-500/50 bg-red-950/60 text-red-200 hover:bg-red-900/70'
                   : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800'
@@ -143,7 +143,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
         </div>
 
         {/* Sliders */}
-        <div className="flex-1 overflow-y-auto px-4 py-2 sm:px-5 sm:py-3 space-y-2">
+        <div className="flex-1 overflow-y-auto px-4 py-1.5 sm:px-5 sm:py-2.5 space-y-1.5 sm:space-y-2">
           <ChannelRow
             id="audio-engine-slider"
             label="Engine Roar"
