@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX, Wrench } from 'lucide-react';
+import { Gift, Volume2, VolumeX, Wrench } from 'lucide-react';
+import { DailyRewardModal } from './components/DailyRewardModal';
 import { EndModal } from './components/EndModal';
 import { GarageModal } from './components/GarageModal';
 import { HudOverlay } from './components/HudOverlay';
 import { TitleLockup } from './components/TitleLockup';
 import { SoundEngine } from './game/audio';
 import { getUpgradeCost, MAX_UPGRADE_LEVEL, STAGES, VEHICLES } from './game/catalog';
+import { applyDailyRewardClaim, getDailyRewardStatus, getLocalDateKey } from './game/dailyRewards';
 import { HillClimbEngine } from './game/engine';
 import { loadSave, writeSave } from './game/storage';
-import { GameState, HudSnapshot, RunSummary, SaveData, StageId, UpgradeKey, VehicleId } from './game/types';
+import { DailyRewardSpec, GameState, HudSnapshot, RunSummary, SaveData, StageId, UpgradeKey, VehicleId } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
   distance: 0,
@@ -48,6 +50,9 @@ export default function App() {
   const [save, setSave] = useState<SaveData>(() => loadSave());
   const [gameState, setGameState] = useState<GameState>('TITLE_MENU');
   const [garageOpen, setGarageOpen] = useState(false);
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
+  const [justClaimed, setJustClaimed] = useState<DailyRewardSpec | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [runSummary, setRunSummary] = useState<RunSummary | null>(null);
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => detectTouchDevice());
@@ -64,6 +69,19 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    const syncDate = () => {
+      const next = getLocalDateKey();
+      setTodayKey((prev) => (prev === next ? prev : next));
+    };
+    const interval = window.setInterval(syncDate, 60_000);
+    window.addEventListener('focus', syncDate);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', syncDate);
+    };
+  }, []);
+
   // Refs for input tracking outside React render cycle
   const keyGasRef = useRef(false);
   const keyBrakeRef = useRef(false);
@@ -71,6 +89,7 @@ export default function App() {
   const pointerBrakeRef = useRef(false);
   const gameStateRef = useRef<GameState>('TITLE_MENU');
   const garageOpenRef = useRef(false);
+  const dailyOpenRef = useRef(false);
 
   useEffect(() => {
     gameStateRef.current = gameState;
@@ -79,6 +98,10 @@ export default function App() {
   useEffect(() => {
     garageOpenRef.current = garageOpen;
   }, [garageOpen]);
+
+  useEffect(() => {
+    dailyOpenRef.current = dailyOpen;
+  }, [dailyOpen]);
 
   const syncEngineInputs = useCallback(() => {
     engineRef.current?.setInputs(
@@ -174,6 +197,8 @@ export default function App() {
 
   const handleStartRun = useCallback(() => {
     setGarageOpen(false);
+    setDailyOpen(false);
+    setJustClaimed(null);
     setRunSummary(null);
     clearHeldInputs();
     setGameState('PLAYING');
@@ -198,6 +223,8 @@ export default function App() {
     clearHeldInputs();
     setRunSummary(null);
     setGarageOpen(false);
+    setDailyOpen(false);
+    setJustClaimed(null);
     setGameState('TITLE_MENU');
     engineRef.current?.setState('TITLE_MENU');
   }, [clearHeldInputs]);
@@ -205,6 +232,22 @@ export default function App() {
   const handleToggleMute = useCallback(() => {
     setSave((prev) => ({ ...prev, muted: !prev.muted }));
   }, []);
+
+  const handleOpenDailyRewards = useCallback(() => {
+    setTodayKey(getLocalDateKey());
+    setJustClaimed(null);
+    setDailyOpen(true);
+  }, []);
+
+  const handleClaimDailyReward = useCallback(() => {
+    const key = getLocalDateKey();
+    setTodayKey(key);
+    const result = applyDailyRewardClaim(save, key);
+    if (!result) return;
+    setSave(result.nextSave);
+    setJustClaimed(result.claimed);
+    soundRef.current?.playStunt();
+  }, [save]);
 
   // Keyboard controls + blur safety
   useEffect(() => {
@@ -217,7 +260,10 @@ export default function App() {
 
       if (e.code === 'Escape' || e.code === 'KeyP') {
         e.preventDefault();
-        if (garageOpenRef.current) {
+        if (dailyOpenRef.current) {
+          setDailyOpen(false);
+          setJustClaimed(null);
+        } else if (garageOpenRef.current) {
           setGarageOpen(false);
         } else if (gameStateRef.current === 'PLAYING') {
           handlePause();
@@ -227,7 +273,7 @@ export default function App() {
         return;
       }
 
-      if (garageOpenRef.current) return;
+      if (garageOpenRef.current || dailyOpenRef.current) return;
 
       if (e.code === 'Enter' || e.code === 'Space') {
         if (gameStateRef.current === 'TITLE_MENU' || gameStateRef.current === 'GAME_OVER') {
@@ -355,9 +401,33 @@ export default function App() {
     });
   };
 
+  const handleUpgradeWithFreePart = (key: UpgradeKey) => {
+    const vid = save.selectedVehicle;
+    const curLevel = save.upgrades[vid][key];
+    if (save.freeParts <= 0 || curLevel >= MAX_UPGRADE_LEVEL) return;
+    setSave((prev) => {
+      const v = prev.selectedVehicle;
+      const lvl = prev.upgrades[v][key];
+      if (prev.freeParts <= 0 || lvl >= MAX_UPGRADE_LEVEL) return prev;
+      return {
+        ...prev,
+        freeParts: prev.freeParts - 1,
+        upgrades: {
+          ...prev.upgrades,
+          [v]: {
+            ...prev.upgrades[v],
+            [key]: lvl + 1,
+          },
+        },
+      };
+    });
+    soundRef.current?.playFuel();
+  };
+
   const currentStage = STAGES[save.selectedStage];
   const currentVehicle = VEHICLES[save.selectedVehicle];
   const stageBest = save.bestDistances[save.selectedStage] ?? 0;
+  const dailyStatus = getDailyRewardStatus(save.dailyReward, todayKey);
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 select-none">
@@ -367,7 +437,7 @@ export default function App() {
       </div>
 
       {/* TITLE SCREEN OVERLAY — positioned cleanly in upper calm sky space */}
-      {gameState === 'TITLE_MENU' && !garageOpen && (
+      {gameState === 'TITLE_MENU' && !garageOpen && !dailyOpen && (
         <div
           className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-8"
           style={{
@@ -378,7 +448,7 @@ export default function App() {
           }}
         >
           <div className="flex items-start justify-between gap-4">
-            <div className="pointer-events-auto max-w-xl">
+            <div className="pointer-events-auto max-w-2xl">
               <TitleLockup />
 
               {/* Unboxed setup summary */}
@@ -392,10 +462,18 @@ export default function App() {
                 <span className="font-mono text-amber-300 tabular-nums">
                   {save.coins.toLocaleString()} coins
                 </span>
+                {save.freeParts > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono text-emerald-300 tabular-nums">
+                      {save.freeParts} free {save.freeParts === 1 ? 'part' : 'parts'}
+                    </span>
+                  </>
+                )}
               </div>
 
-              {/* Primary CTA + Garage Action */}
-              <div className="mt-5 flex flex-wrap items-center gap-3">
+              {/* Primary CTA + Garage + Daily Reward Actions */}
+              <div className="mt-5 flex flex-wrap items-center gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={handleStartRun}
@@ -410,6 +488,18 @@ export default function App() {
                 >
                   <Wrench className="h-4 w-4 text-amber-400" />
                   <span>Garage & Stages</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenDailyRewards}
+                  className={`flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl border px-4 py-3.5 text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                    dailyStatus.canClaimToday
+                      ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
+                      : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-800'
+                  }`}
+                >
+                  <Gift className={`h-4 w-4 ${dailyStatus.canClaimToday ? 'text-emerald-300' : 'text-amber-400'}`} />
+                  <span>{dailyStatus.canClaimToday ? 'Daily Reward · Ready' : 'Daily Reward'}</span>
                 </button>
               </div>
             </div>
@@ -459,7 +549,7 @@ export default function App() {
       )}
 
       {/* PAUSE & GAME OVER MODALS */}
-      {(gameState === 'PAUSED' || gameState === 'GAME_OVER') && !garageOpen && (
+      {(gameState === 'PAUSED' || gameState === 'GAME_OVER') && !garageOpen && !dailyOpen && (
         <EndModal
           mode={gameState}
           summary={runSummary}
@@ -483,6 +573,27 @@ export default function App() {
           onSelectStage={handleSelectStage}
           onUnlockStage={handleUnlockStage}
           onUpgrade={handleUpgrade}
+          onUpgradeWithFreePart={handleUpgradeWithFreePart}
+          onStartDrive={handleStartRun}
+        />
+      )}
+
+      {/* DAILY LOGIN REWARDS MODAL */}
+      {dailyOpen && (
+        <DailyRewardModal
+          save={save}
+          status={dailyStatus}
+          justClaimed={justClaimed}
+          onClaim={handleClaimDailyReward}
+          onClose={() => {
+            setDailyOpen(false);
+            setJustClaimed(null);
+          }}
+          onOpenGarage={() => {
+            setDailyOpen(false);
+            setJustClaimed(null);
+            setGarageOpen(true);
+          }}
           onStartDrive={handleStartRun}
         />
       )}

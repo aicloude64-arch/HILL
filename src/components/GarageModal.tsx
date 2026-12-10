@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Lock, X } from 'lucide-react';
+import { Check, Lock, Wrench, X } from 'lucide-react';
 import {
   getUpgradeCost,
   MAX_UPGRADE_LEVEL,
@@ -20,6 +20,7 @@ interface GarageModalProps {
   onSelectStage: (id: StageId) => void;
   onUnlockStage: (id: StageId) => void;
   onUpgrade: (key: UpgradeKey) => void;
+  onUpgradeWithFreePart: (key: UpgradeKey) => void;
   onStartDrive: () => void;
 }
 
@@ -33,6 +34,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
   onSelectStage,
   onUnlockStage,
   onUpgrade,
+  onUpgradeWithFreePart,
   onStartDrive,
 }) => {
   const [tab, setTab] = useState<'vehicles' | 'stages'>('vehicles');
@@ -85,7 +87,16 @@ export const GarageModal: React.FC<GarageModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+            {save.freeParts > 0 && (
+              <div
+                className="flex items-center gap-1 font-mono text-sm sm:text-base font-bold text-emerald-300 tabular-nums whitespace-nowrap"
+                title="Free vehicle parts ready to install"
+              >
+                <Wrench className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{save.freeParts} free</span>
+              </div>
+            )}
             <div className="flex items-center gap-1.5 font-mono text-base font-bold text-amber-300 tabular-nums">
               <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" aria-hidden="true">
                 <circle cx="10" cy="10" r="8.5" fill="#FACC15" stroke="#92400E" strokeWidth="2" />
@@ -162,13 +173,19 @@ export const GarageModal: React.FC<GarageModalProps> = ({
 
               {/* Divider */}
               <div className="border-t border-slate-800 pt-5">
-                <div className="mb-4 flex items-baseline justify-between">
+                <div className="mb-4 flex items-baseline justify-between gap-2">
                   <h3 className="text-base font-bold text-white">
                     {activeVehicle.name} Upgrades
                   </h3>
-                  <span className="text-xs text-slate-400">
-                    Levels 1 to {MAX_UPGRADE_LEVEL}
-                  </span>
+                  {save.freeParts > 0 ? (
+                    <span className="text-xs font-semibold text-emerald-300">
+                      {save.freeParts} free {save.freeParts === 1 ? 'part' : 'parts'} ready to install
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-400">
+                      Levels 1 to {MAX_UPGRADE_LEVEL}
+                    </span>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -177,7 +194,8 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                     const level = activeUpgrades[key];
                     const isMax = level >= MAX_UPGRADE_LEVEL;
                     const cost = getUpgradeCost(key, level);
-                    const canAfford = save.coins >= cost;
+                    const useFreePart = !isMax && save.freeParts > 0;
+                    const canAfford = useFreePart || save.coins >= cost;
 
                     return (
                       <div
@@ -208,16 +226,18 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                         <button
                           type="button"
                           disabled={isMax || !canAfford}
-                          onClick={() => onUpgrade(key)}
+                          onClick={() => (useFreePart ? onUpgradeWithFreePart(key) : onUpgrade(key))}
                           className={`whitespace-nowrap shrink-0 rounded-lg px-3.5 py-2 font-mono text-xs font-bold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                             isMax
                               ? 'bg-slate-800 text-slate-400 cursor-default'
+                              : useFreePart
+                              ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                               : canAfford
                               ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
                               : 'bg-slate-800 text-slate-500 cursor-not-allowed'
                           }`}
                         >
-                          {isMax ? 'Maxed' : `${cost}`}
+                          {isMax ? 'Maxed' : useFreePart ? 'Free Part' : `${cost}`}
                         </button>
                       </div>
                     );

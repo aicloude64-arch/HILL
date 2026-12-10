@@ -1,4 +1,4 @@
-import { SaveData, StageId, UpgradeLevels, VehicleId } from './types';
+import { DailyRewardState, SaveData, StageId, UpgradeLevels, VehicleId } from './types';
 
 const STORAGE_KEY = 'crestline_climb_save_v1';
 
@@ -9,9 +9,16 @@ const DEFAULT_UPGRADES: UpgradeLevels = {
   fuel: 1,
 };
 
+const DEFAULT_DAILY_REWARD: DailyRewardState = {
+  streak: 0,
+  lastClaimDate: null,
+  totalClaims: 0,
+};
+
 export function createDefaultSave(): SaveData {
   return {
     coins: 200,
+    freeParts: 0,
     selectedStage: 'countryside',
     selectedVehicle: 'jeep',
     unlockedStages: ['countryside'],
@@ -26,6 +33,7 @@ export function createDefaultSave(): SaveData {
       canyon: 0,
       moon: 0,
     },
+    dailyReward: { ...DEFAULT_DAILY_REWARD },
     muted: false,
   };
 }
@@ -42,8 +50,13 @@ export function loadSave(): SaveData {
     const validVehicle = (v: unknown): v is VehicleId =>
       v === 'jeep' || v === 'moto' || v === 'buggy';
 
+    const rawDaily = parsed.dailyReward;
+    const validDateKey = (v: unknown): v is string =>
+      typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
     return {
       coins: typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : fallback.coins,
+      freeParts: typeof parsed.freeParts === 'number' && Number.isFinite(parsed.freeParts) ? Math.max(0, Math.floor(parsed.freeParts)) : fallback.freeParts,
       selectedStage: validStage(parsed.selectedStage) ? parsed.selectedStage : fallback.selectedStage,
       selectedVehicle: validVehicle(parsed.selectedVehicle) ? parsed.selectedVehicle : fallback.selectedVehicle,
       unlockedStages: Array.isArray(parsed.unlockedStages)
@@ -61,6 +74,17 @@ export function loadSave(): SaveData {
         countryside: parsed.bestDistances?.countryside ?? 0,
         canyon: parsed.bestDistances?.canyon ?? 0,
         moon: parsed.bestDistances?.moon ?? 0,
+      },
+      dailyReward: {
+        streak:
+          typeof rawDaily?.streak === 'number' && Number.isFinite(rawDaily.streak)
+            ? Math.max(0, Math.min(7, Math.floor(rawDaily.streak)))
+            : fallback.dailyReward.streak,
+        lastClaimDate: validDateKey(rawDaily?.lastClaimDate) ? rawDaily.lastClaimDate : null,
+        totalClaims:
+          typeof rawDaily?.totalClaims === 'number' && Number.isFinite(rawDaily.totalClaims)
+            ? Math.max(0, Math.floor(rawDaily.totalClaims))
+            : fallback.dailyReward.totalClaims,
       },
       muted: Boolean(parsed.muted),
     };

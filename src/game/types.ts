@@ -8,14 +8,30 @@ export type UpgradeKey = 'engine' | 'suspension' | 'tires' | 'fuel';
 
 export type UpgradeLevels = Record<UpgradeKey, number>;
 
+export interface DailyRewardState {
+  streak: number;
+  lastClaimDate: string | null;
+  totalClaims: number;
+}
+
+export interface DailyRewardSpec {
+  day: number;
+  title: string;
+  coins: number;
+  freeParts: number;
+  partLabel?: string;
+}
+
 export interface SaveData {
   coins: number;
+  freeParts: number;
   selectedStage: StageId;
   selectedVehicle: VehicleId;
   unlockedStages: StageId[];
   unlockedVehicles: VehicleId[];
   upgrades: Record<VehicleId, UpgradeLevels>;
   bestDistances: Record<StageId, number>;
+  dailyReward: DailyRewardState;
   muted: boolean;
 }
 
