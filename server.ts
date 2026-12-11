@@ -62,6 +62,39 @@ function deriveChannelUrlFromChatId(chatId: string | undefined): string | null {
   return null;
 }
 
+function normalizeChatId(raw: string | undefined): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  const asUrl = sanitizeTelegramChannelUrl(trimmed);
+  if (asUrl) {
+    const slug = new URL(asUrl).pathname.replace(/^\/+|\/+$/g, '');
+    if (/^[a-zA-Z0-9_]{4,32}$/.test(slug)) {
+      return `@${slug}`;
+    }
+  }
+  return trimmed;
+}
+
+function resolveTelegramConfig(): { token: string; chatId: string; channelUrl: string | null } {
+  const token = (
+    process.env.TELEGRAM_BOT_TOKEN ||
+    process.env.bot_token ||
+    process.env.BOT_TOKEN ||
+    ''
+  ).trim();
+  const rawChannelUrl =
+    process.env.TELEGRAM_CHANNEL_URL ||
+    process.env.VITE_TELEGRAM_CHANNEL_URL ||
+    process.env.channel_link ||
+    process.env.CHANNEL_LINK;
+  const chatId =
+    normalizeChatId(process.env.TELEGRAM_CHAT_ID || process.env.chat_id || process.env.CHAT_ID) ||
+    normalizeChatId(rawChannelUrl);
+  const channelUrl =
+    sanitizeTelegramChannelUrl(rawChannelUrl) || deriveChannelUrlFromChatId(chatId);
+  return { token, chatId, channelUrl };
+}
+
 function getAllowedCorsOrigin(req: Request): string | null {
   const origin = req.headers.origin;
   if (!origin) return null;
@@ -152,12 +185,7 @@ async function startServer() {
   });
 
   app.get('/api/telegram-status', (_req: Request, res: Response) => {
-    const token = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
-    const chatId = process.env.TELEGRAM_CHAT_ID?.trim() || '';
-    const channelUrl =
-      sanitizeTelegramChannelUrl(process.env.TELEGRAM_CHANNEL_URL) ||
-      sanitizeTelegramChannelUrl(process.env.VITE_TELEGRAM_CHANNEL_URL) ||
-      deriveChannelUrlFromChatId(chatId);
+    const { token, chatId, channelUrl } = resolveTelegramConfig();
 
     res.json({
       configured: Boolean(token && chatId),
@@ -166,8 +194,7 @@ async function startServer() {
   });
 
   app.post('/api/submit-score', async (req: Request, res: Response) => {
-    const token = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
-    const chatId = process.env.TELEGRAM_CHAT_ID?.trim() || '';
+    const { token, chatId } = resolveTelegramConfig();
 
     if (!token || !chatId) {
       res.status(503).json({
