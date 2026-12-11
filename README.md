@@ -1,6 +1,6 @@
 # Crestline Climb (v1.2.0) — 2D Off-Road Hill Climbing Game (Web, Desktop, iOS & Android APK)
 
-**Crestline Climb** is a cross-platform 2D physics off-road hill-climbing racing game built as an installable **Progressive Web App (PWA)** and **Android APK**. Playable with **multi-touch pedals**, **keyboard**, or **mouse** across **Android, iPhone/iPad, Windows, Mac, Linux, and Chromebooks**—featuring **5 physics vehicles**, **6 dynamic biomes**, **Day–Night headlights**, **Ghost Replay racing**, **Cloud Save & World Leaderboard (Firebase)**, **Mud/Spring/Log obstacles**, **Shield & Magnet power-ups**, **Stunt Combos**, **custom Paint & Decals**, **Synth Soundtrack + Haptics**, and full **offline support**.
+**Crestline Climb** is a cross-platform 2D physics off-road hill-climbing racing game built as an installable **Progressive Web App (PWA)** and **Android APK**. Playable with **multi-touch pedals**, **keyboard**, or **mouse** across **Android, iPhone/iPad, Windows, Mac, Linux, and Chromebooks**—featuring **5 physics vehicles**, **6 dynamic biomes**, **Day–Night headlights**, **Ghost Replay racing**, a **Public Telegram Score Channel feed**, **Mud/Spring/Log obstacles**, **Shield & Magnet power-ups**, **Stunt Combos**, **custom Paint & Decals**, **Synth Soundtrack + Haptics**, and full **offline support**.
 
 ---
 
@@ -24,7 +24,7 @@
 
 ## What's New in v1.2.0
 
-1. **Global Leaderboard, Google Cloud Save & Ghost Racer:** Sign in with Google to automatically sync coins, vehicles, upgrades, paint liveries, daily streaks, and career trophies across devices, compete on Top 25 World Leaderboards per biome, and race a live translucent **Ghost Replay** of your stage record with an on-screen `+/-` lead delta.
+1. **Public Telegram Score Channel & Ghost Racer:** Set your custom **Driver Name**, save progress locally offline with zero account login required, race a live translucent **Ghost Replay** of your personal record, and post new stage bests directly to a shared **Public Telegram Channel** where every player can see each other's scores.
 2. **Two New Biomes & Dynamic Trail Obstacles:** Conquer monsoon-drenched **Muddy Jungle** and magma-lit **Volcanic Ridge**, featuring **Deep Mud Pools** (slow drag & mud splashes), **Spring Launch Ramps**, and **flexing Log Bridges**.
 3. **Two Heavy Vehicles & Trail Power-Ups:** Unlock the colossal-tired **Titan Monster** and armored crawler **Tundra Tank**, and grab rotating **Coin Magnet**, **Roll-Cage Shield** (saving you once from an upside-down crash!), and **Nitro Canister** boosters spaced cleanly every **300m**.
 4. **Day–Night Cycle & Working Headlights:** Every terrestrial stage transitions smoothly through **Day**, **Golden Sunset**, **Night**, and **Dawn** as you climb farther, automatically firing bright conical **Headlight Beams** across the terrain after dusk.
@@ -38,7 +38,7 @@
 ![Crestline Climb Title Screen](docs/screenshots/01-title-screen.png)
 
 - Tap **Drive Now** to jump straight onto your active biome.
-- Open **Garage & Stages**, **Leaderboard** (Cloud Save & Ghost), **Daily Quests**, **Daily Login**, or the **Trophy Room** directly from the title screen (green badges indicate claimable rewards).
+- Open **Garage & Stages**, **Score Channel** (Telegram Feed & Ghost), **Daily Quests**, **Daily Login**, or the **Trophy Room** directly from the title screen (green badges indicate claimable rewards).
 - Tap **Install / App** to install on desktop/iOS/Android or check APK updates, adjust sliders & toggles in **Audio**, or mute/unmute anytime.
 
 ---
@@ -83,12 +83,17 @@ Every biome reacts dynamically with multi-layered parallax weather particles, th
 
 ---
 
-### 6. World Leaderboard, Google Cloud Save & Ghost Racer
-![Crestline Climb World Leaderboard and Cloud Save](docs/screenshots/12-leaderboard-cloud-ghost.png)
+### 6. Public Telegram Score Channel & Ghost Racer
+![Crestline Climb Public Score Channel and Records](docs/screenshots/12-public-telegram-channel.png)
 
-- **Google Cloud Save (Firebase Auth & Firestore):** Sign in with Google to merge and back up your progress securely across devices, and auto-submit personal best distances per biome.
-- **Top 25 Per-Stage Rankings:** Browse world distance records across all 6 stages with vehicle & date details.
+- **Driver Name & Public Channel Feed:** Customize your **Driver Name**, toggle **Auto-Post On/Off**, and share new personal bests or stage records straight to your **Public Telegram Channel** via the built-in Express `/api/submit-score` relay (or optional free Cloudflare Worker in `cloudflare-worker/worker.js` for standalone APK builds).
+- **100% Free & Offline-First:** All coins, vehicles, upgrades, paint liveries, and career trophies save locally without requiring Firebase or third-party user logins.
 - **Ghost Racer Replay:** Race a translucent silhouette of your personal best run on any biome and toggle Ghost Replay anytime.
+
+**Setting up the Public Telegram Channel:**
+1. Create a bot via `@BotFather` on Telegram and copy its **Bot Token**.
+2. Create a **Public Telegram Channel** (so all players can view each other's posted scores) and add your bot as an **Administrator**.
+3. Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (e.g. `@your_channel_name`), and `TELEGRAM_CHANNEL_URL` (`https://t.me/your_channel_name`) in your server environment secrets (see `.env.example`). Keep secrets strictly on the server or Cloudflare Worker—never in client code.
 
 ---
 
@@ -106,7 +111,7 @@ Every biome reacts dynamically with multi-layered parallax weather particles, th
 - Switch to the **Paint & Decals** tab inside the Garage to customize every vehicle independently (including Titan Monster and Tundra Tank) with live preview rendering:
   - **Body Paint:** Pick from 8 curated racing finishes or choose any custom hex color using the color picker.
   - **Decal Patterns:** Choose between **Clean**, **Twin Stripe**, **Blaze Flames**, **Volt Bolt**, **Checkers**, and **Ridge Camo**.
-  - **Decal Color & Shocks/Trim:** Match decal graphics, coil-over suspension springs, wheel hubs, spoiler fins, and driver accents—all saved per vehicle and synced to Cloud Save.
+  - **Decal Color & Shocks/Trim:** Match decal graphics, coil-over suspension springs, wheel hubs, spoiler fins, and driver accents—all saved locally per vehicle and rendered directly during gameplay.
   - **Factory Reset:** Restore any ride to its stock factory livery with one tap.
 
 ---

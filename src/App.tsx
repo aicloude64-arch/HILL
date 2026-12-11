@@ -1,10 +1,9 @@
 import { Capacitor } from '@capacitor/core';
-import { User } from 'firebase/auth';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Download,
   Gift,
-  Globe,
+  Send,
   SlidersHorizontal,
   Target,
   Trophy,
@@ -18,8 +17,8 @@ import { DailyModalTab, DailyRewardModal } from './components/DailyRewardModal';
 import { EndModal } from './components/EndModal';
 import { GarageModal } from './components/GarageModal';
 import { HudOverlay } from './components/HudOverlay';
-import { LeaderboardModal } from './components/LeaderboardModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { TelegramFeedModal } from './components/TelegramFeedModal';
 import { TitleLockup } from './components/TitleLockup';
 import { TrophyRoomModal } from './components/TrophyRoomModal';
 import { UpdateModal } from './components/UpdateModal';
@@ -38,15 +37,6 @@ import {
   STAGES,
   VEHICLES,
 } from './game/catalog';
-import {
-  loadCloudSave,
-  mergeLocalAndCloudSave,
-  pushCloudSave,
-  signInDriverWithGoogle,
-  signOutDriver,
-  submitLeaderboardRecord,
-  subscribeAuth,
-} from './game/cloudSync';
 import { applyDailyRewardClaim, getDailyRewardStatus, getLocalDateKey } from './game/dailyRewards';
 import { HillClimbEngine } from './game/engine';
 import {
@@ -55,7 +45,14 @@ import {
   getHydratedDailyQuests,
   getReadyQuestsCount,
 } from './game/quests';
-import { DEFAULT_AUDIO_SETTINGS, loadSave, writeSave } from './game/storage';
+import { DEFAULT_AUDIO_SETTINGS, loadSave, sanitizeDriverName, writeSave } from './game/storage';
+import {
+  fetchTelegramRelayStatus,
+  getPublicChannelUrl,
+  ScoreSubmissionResult,
+  submitScoreToTelegram,
+  TelegramRelayStatus,
+} from './game/telegramLeaderboard';
 import {
   AchievementSpec,
   AudioSettings,
@@ -143,11 +140,13 @@ export default function App() {
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => detectTouchDevice());
   const isOnline = useOnlineStatus();
 
-  // Firebase Auth & Cloud Sync State
-  const [cloudUser, setCloudUser] = useState<User | null>(null);
-  const [authBusy, setAuthBusy] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<string | null>(null);
-  const cloudHydratedUidRef = useRef<string | null>(null);
+  // Telegram Public Score Channel Relay State
+  const [relayStatus, setRelayStatus] = useState<TelegramRelayStatus>(() => ({
+    configured: false,
+    channelUrl: getPublicChannelUrl(null),
+  }));
+  const [postingScore, setPostingScore] = useState(false);
+  const [scorePostResult, setScorePostResult] = useState<ScoreSubmissionResult | null>(null);
 
   useEffect(() => {
     const updateTouch = () => setIsTouchDevice(detectTouchDevice());
@@ -188,7 +187,6 @@ export default function App() {
   const updateOpenRef = useRef(false);
   const saveRef = useRef(save);
   const dailyQuestsRef = useRef(save.dailyQuests);
-  const cloudUserRef = useRef<User | null>(cloudUser);
 
   useEffect(() => {
     gameStateRef.current = gameState;
@@ -211,9 +209,6 @@ export default function App() {
   useEffect(() => {
     updateOpenRef.current = updateOpen;
   }, [updateOpen]);
-  useEffect(() => {
-    cloudUserRef.current = cloudUser;
-  }, [cloudUser]);
 
   useEffect(() => {
     let cancelled = false;
@@ -230,35 +225,15 @@ export default function App() {
     };
   }, []);
 
-  // Subscribe to Firebase Auth & automatically pull/merge cloud save
+  // Check Telegram public channel relay configuration on startup
   useEffect(() => {
-    const unsub = subscribeAuth((user) => {
-      setCloudUser(user);
-      if (!user) {
-        cloudHydratedUidRef.current = null;
-        setSyncStatus(null);
-        return;
-      }
-      if (cloudHydratedUidRef.current === user.uid) return;
-      setSyncStatus('Syncing cloud save...');
-      loadCloudSave(user.uid)
-        .then((cloud) => {
-          cloudHydratedUidRef.current = user.uid;
-          if (cloud) {
-            const merged = mergeLocalAndCloudSave(saveRef.current, cloud);
-            setSave(merged);
-            setSyncStatus('Synced with cloud');
-            return pushCloudSave(user.uid, merged);
-          } else {
-            setSyncStatus('Cloud profile created');
-            return pushCloudSave(user.uid, saveRef.current);
-          }
-        })
-        .catch(() => {
-          setSyncStatus('Offline (saved locally)');
-        });
+    let cancelled = false;
+    fetchTelegramRelayStatus().then((status) => {
+      if (!cancelled) setRelayStatus(status);
     });
-    return () => unsub();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -283,7 +258,7 @@ export default function App() {
     engineRef.current?.setNitroHeld(false);
   }, []);
 
-  // Persist save changes locally + debounced sync to Firestore if signed in
+  // Persist save changes locally and sync engine/audio configuration
   useEffect(() => {
     writeSave(save);
     engineRef.current?.configure({
@@ -298,16 +273,7 @@ export default function App() {
     });
     soundRef.current?.setMuted(save.muted);
     soundRef.current?.setAudioSettings(save.audioSettings);
-
-    if (cloudUser && isOnline && cloudHydratedUidRef.current === cloudUser.uid) {
-      const timer = window.setTimeout(() => {
-        pushCloudSave(cloudUser.uid, save)
-          .then(() => setSyncStatus('Cloud saved'))
-          .catch(() => setSyncStatus('Pending cloud sync'));
-      }, 1500);
-      return () => window.clearTimeout(timer);
-    }
-  }, [save, cloudUser, isOnline]);
+  }, [save]);
 
   // Mount isolated Canvas simulation loop once
   useEffect(() => {
@@ -343,21 +309,24 @@ export default function App() {
         setRunSummary(summary);
         setGameState('GAME_OVER');
 
-        // Submit leaderboard record if signed in
-        const activeUser = cloudUserRef.current;
-        const bestToSubmit = Math.max(
-          prevSnap.bestDistances[summary.stageId] ?? 0,
-          summary.distance
-        );
-        if (activeUser && bestToSubmit >= 10) {
-          void submitLeaderboardRecord(
-            activeUser,
-            summary.stageId,
-            summary.vehicleId,
-            bestToSubmit
-          ).catch(() => {
-            // Silently tolerate offline/network skip; cloud save persists record
-          });
+        // Auto-post new stage records >= 25m to the public Telegram channel when enabled
+        if (prevSnap.telegramAutoPost && summary.isNewRecord && summary.distance >= 25) {
+          setPostingScore(true);
+          void submitScoreToTelegram({
+            driverName: prevSnap.driverName,
+            stageId: summary.stageId,
+            vehicleId: summary.vehicleId,
+            distance: summary.distance,
+            flips: summary.flips,
+            maxCombo: summary.maxCombo,
+            isNewRecord: true,
+          })
+            .then((res) => {
+              if (res.ok) setScorePostResult(res);
+            })
+            .finally(() => {
+              setPostingScore(false);
+            });
         }
 
         setSave((prev) => {
@@ -427,6 +396,8 @@ export default function App() {
     setRunCompletedQuests([]);
     setRunUnlockedTrophies([]);
     setRunSummary(null);
+    setScorePostResult(null);
+    setPostingScore(false);
     clearHeldInputs();
     setGameState('PLAYING');
     engineRef.current?.startRun();
@@ -514,51 +485,44 @@ export default function App() {
     }));
   }, []);
 
-  const handleSignIn = useCallback(async () => {
-    setAuthBusy(true);
-    setSyncStatus('Opening Google sign-in...');
-    try {
-      await signInDriverWithGoogle();
-    } catch {
-      setSyncStatus('Sign-in cancelled');
-    } finally {
-      setAuthBusy(false);
-    }
+  const handleChangeDriverName = useCallback((name: string) => {
+    const clean = sanitizeDriverName(name, 'Trail Driver');
+    setSave((prev) => ({ ...prev, driverName: clean }));
   }, []);
 
-  const handleSignOut = useCallback(async () => {
-    setAuthBusy(true);
-    try {
-      await signOutDriver();
-      setSyncStatus(null);
-    } finally {
-      setAuthBusy(false);
-    }
+  const handleToggleAutoPost = useCallback(() => {
+    setSave((prev) => ({ ...prev, telegramAutoPost: !prev.telegramAutoPost }));
   }, []);
 
-  const handleSyncNow = useCallback(async () => {
-    if (!cloudUser) return;
-    setAuthBusy(true);
-    setSyncStatus('Syncing...');
-    try {
-      const cloud = await loadCloudSave(cloudUser.uid);
-      const merged = mergeLocalAndCloudSave(saveRef.current, cloud);
-      setSave(merged);
-      await pushCloudSave(cloudUser.uid, merged);
-      // Submit best unlocked records
-      for (const sid of merged.unlockedStages) {
-        const best = merged.bestDistances[sid] ?? 0;
-        if (best >= 10) {
-          await submitLeaderboardRecord(cloudUser, sid, merged.selectedVehicle, best);
-        }
-      }
-      setSyncStatus('Synced with cloud');
-    } catch {
-      setSyncStatus('Sync failed — check connection');
-    } finally {
-      setAuthBusy(false);
-    }
-  }, [cloudUser]);
+  const handlePostBestScore = useCallback(async (targetStage: StageId) => {
+    const current = saveRef.current;
+    const best = current.bestDistances[targetStage] ?? 0;
+    return submitScoreToTelegram({
+      driverName: current.driverName,
+      stageId: targetStage,
+      vehicleId: current.selectedVehicle,
+      distance: best,
+      flips: 0,
+      maxCombo: 1,
+      isNewRecord: true,
+    });
+  }, []);
+
+  const handlePostCurrentRun = useCallback(async () => {
+    if (!runSummary) return;
+    setPostingScore(true);
+    const res = await submitScoreToTelegram({
+      driverName: saveRef.current.driverName,
+      stageId: runSummary.stageId,
+      vehicleId: runSummary.vehicleId,
+      distance: runSummary.distance,
+      flips: runSummary.flips,
+      maxCombo: runSummary.maxCombo,
+      isNewRecord: runSummary.isNewRecord,
+    });
+    setScorePostResult(res);
+    setPostingScore(false);
+  }, [runSummary]);
 
   const handleOpenDailyHub = useCallback((initialTab: DailyModalTab) => {
     setTodayKey(getLocalDateKey());
@@ -968,8 +932,8 @@ export default function App() {
                   onClick={() => setLeaderboardOpen(true)}
                   className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                 >
-                  <Globe className={`h-4 w-4 ${cloudUser ? 'text-emerald-400' : 'text-sky-400'}`} />
-                  <span>{cloudUser ? 'Leaderboard · Cloud' : 'Leaderboard'}</span>
+                  <Send className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                  <span>Score Channel</span>
                 </button>
                 <button
                   type="button"
@@ -1076,7 +1040,10 @@ export default function App() {
           onOpenGarage={() => setGarageOpen(true)}
           onOpenQuests={() => handleOpenDailyHub('quests')}
           onOpenTrophies={handleOpenTrophies}
-          onOpenLeaderboard={() => setLeaderboardOpen(true)}
+          onOpenChannel={() => setLeaderboardOpen(true)}
+          onPostRunScore={() => void handlePostCurrentRun()}
+          postingScore={postingScore}
+          scorePostResult={scorePostResult}
           onOpenAudio={() => setAudioOpen(true)}
           onBackToTitle={handleBackToTitle}
         />
@@ -1099,19 +1066,20 @@ export default function App() {
         />
       )}
 
-      {/* GLOBAL LEADERBOARD, CLOUD SAVE & GHOST MODAL */}
+      {/* PUBLIC TELEGRAM SCORE CHANNEL & RECORDS MODAL */}
       {leaderboardOpen && (
-        <LeaderboardModal
+        <TelegramFeedModal
           initialStageId={save.selectedStage}
-          user={cloudUser}
-          authBusy={authBusy}
-          syncStatus={syncStatus}
+          driverName={save.driverName}
+          telegramAutoPost={save.telegramAutoPost}
           ghostEnabled={save.ghostEnabled}
+          selectedVehicle={save.selectedVehicle}
           localBestDistances={save.bestDistances}
-          onSignIn={() => void handleSignIn()}
-          onSignOut={() => void handleSignOut()}
-          onSyncNow={() => void handleSyncNow()}
+          relayStatus={relayStatus}
+          onChangeDriverName={handleChangeDriverName}
+          onToggleAutoPost={handleToggleAutoPost}
           onToggleGhost={handleToggleGhost}
+          onPostBestScore={handlePostBestScore}
           onClose={() => setLeaderboardOpen(false)}
           onStartDrive={handleStartStageRun}
         />

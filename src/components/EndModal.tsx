@@ -1,6 +1,7 @@
 import React from 'react';
-import { Globe, SlidersHorizontal, Trophy } from 'lucide-react';
+import { Send, SlidersHorizontal, Trophy } from 'lucide-react';
 import { STAGES, VEHICLES } from '../game/catalog';
+import { ScoreSubmissionResult } from '../game/telegramLeaderboard';
 import { AchievementSpec, DailyQuestSpec, GameState, RunSummary, StageId, VehicleId } from '../game/types';
 
 interface EndModalProps {
@@ -18,7 +19,10 @@ interface EndModalProps {
   onOpenGarage: () => void;
   onOpenQuests: () => void;
   onOpenTrophies: () => void;
-  onOpenLeaderboard: () => void;
+  onOpenChannel: () => void;
+  onPostRunScore: () => void;
+  postingScore: boolean;
+  scorePostResult: ScoreSubmissionResult | null;
   onOpenAudio: () => void;
   onBackToTitle: () => void;
 }
@@ -38,7 +42,10 @@ export const EndModal: React.FC<EndModalProps> = ({
   onOpenGarage,
   onOpenQuests,
   onOpenTrophies,
-  onOpenLeaderboard,
+  onOpenChannel,
+  onPostRunScore,
+  postingScore,
+  scorePostResult,
   onOpenAudio,
   onBackToTitle,
 }) => {
@@ -155,13 +162,38 @@ export const EndModal: React.FC<EndModalProps> = ({
                   Trophy Room · {readyTrophiesCount} Ready
                 </button>
               )}
+              {summary.distance >= 10 && (
+                <button
+                  type="button"
+                  disabled={postingScore || Boolean(scorePostResult?.ok)}
+                  onClick={onPostRunScore}
+                  className={`flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                    scorePostResult?.ok
+                      ? 'border-emerald-500/60 bg-emerald-950/50 text-emerald-200'
+                      : 'border-sky-500/50 bg-sky-950/50 text-sky-200 hover:bg-sky-900/60 disabled:opacity-60'
+                  }`}
+                >
+                  <Send className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                  <span>
+                    {postingScore
+                      ? 'Posting to Channel...'
+                      : scorePostResult?.ok
+                      ? 'Posted to Channel!'
+                      : 'Post Score to Channel'}
+                  </span>
+                </button>
+              )}
+              {scorePostResult && !scorePostResult.ok && (
+                <p className="text-center text-[11px] font-medium text-amber-300">
+                  {scorePostResult.message}
+                </p>
+              )}
               <button
                 type="button"
-                onClick={onOpenLeaderboard}
-                className="flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-500/50 bg-sky-950/50 px-4 py-2 text-sm font-semibold text-sky-200 transition-colors hover:bg-sky-900/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                onClick={onOpenChannel}
+                className="w-full whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
               >
-                <Globe className="h-4 w-4 text-sky-400" aria-hidden="true" />
-                <span>World Leaderboard</span>
+                Public Channel & Records
               </button>
               <button
                 type="button"

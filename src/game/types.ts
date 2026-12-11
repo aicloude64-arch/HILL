@@ -118,6 +118,8 @@ export interface SaveData {
   muted: boolean;
   hapticsEnabled: boolean;
   ghostEnabled: boolean;
+  driverName: string;
+  telegramAutoPost: boolean;
 }
 
 export interface VehicleSpec {

@@ -64,6 +64,16 @@ const VALID_DECALS = new Set<VehicleDecalId>([
   'camo',
 ]);
 
+export function sanitizeDriverName(value: unknown, fallback = 'Trail Driver'): string {
+  if (typeof value !== 'string') return fallback;
+  const clean = value
+    .replace(/[\r\n\t<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24);
+  return clean.length >= 2 ? clean : fallback;
+}
+
 function sanitizeHexColor(value: unknown, fallback: string): string {
   if (typeof value !== 'string') return fallback;
   return /^#[0-9a-fA-F]{6}$/.test(value.trim()) ? value.trim().toUpperCase() : fallback;
@@ -134,6 +144,8 @@ export function createDefaultSave(): SaveData {
     muted: false,
     hapticsEnabled: true,
     ghostEnabled: true,
+    driverName: 'Trail Driver',
+    telegramAutoPost: true,
   };
 }
 
@@ -260,6 +272,9 @@ export function loadSave(): SaveData {
       muted: Boolean(parsed.muted),
       hapticsEnabled: parsed.hapticsEnabled === undefined ? true : Boolean(parsed.hapticsEnabled),
       ghostEnabled: parsed.ghostEnabled === undefined ? true : Boolean(parsed.ghostEnabled),
+      driverName: sanitizeDriverName(parsed.driverName, fallback.driverName),
+      telegramAutoPost:
+        parsed.telegramAutoPost === undefined ? true : Boolean(parsed.telegramAutoPost),
     };
   } catch {
     return fallback;
