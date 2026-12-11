@@ -45,12 +45,12 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-1.5 sm:p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-1.5 sm:p-4"
       style={{
-        paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
-        paddingTop: 'max(0.375rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.5rem, var(--safe-left))',
+        paddingRight: 'max(0.5rem, var(--safe-right))',
+        paddingTop: 'max(0.5rem, var(--safe-top))',
+        paddingBottom: 'max(0.5rem, var(--safe-bottom))',
       }}
       role="dialog"
       aria-modal="true"
@@ -58,9 +58,9 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
     >
       <div className="flex max-h-[96dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 sm:gap-3 border-b border-slate-800 px-3.5 py-1.5 sm:px-5 sm:py-2.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-slate-800 px-3.5 py-1.5 sm:px-5 sm:py-2.5 short:py-1.5">
           <div className="flex items-center gap-2 sm:gap-4 min-w-0">
-            <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
+            <h2 className="font-display text-lg sm:text-2xl short:text-lg font-extrabold tracking-wide text-white whitespace-nowrap">
               {tab === 'quests' ? 'Daily Quests' : 'Daily Rewards'}
             </h2>
             <div className="flex items-center gap-1 rounded-lg bg-slate-950 p-1">
@@ -121,7 +121,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-3.5 py-1.5 sm:px-5 sm:py-3">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-1.5 sm:px-5 sm:py-3">
           {tab === 'quests' ? (
             <div className="space-y-1.5 sm:space-y-2">
               {quests.map((q) => {
@@ -257,7 +257,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-800 px-3.5 py-1.5 sm:px-5 sm:py-2.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-slate-800 px-3.5 py-1.5 sm:px-5 sm:py-2.5 short:py-1.5">
           {tab === 'quests' ? (
             <>
               <div className="min-w-0 flex-1 text-xs sm:text-sm">

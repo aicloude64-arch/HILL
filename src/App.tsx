@@ -49,7 +49,9 @@ import { DEFAULT_AUDIO_SETTINGS, loadSave, sanitizeDriverName, writeSave } from 
 import {
   fetchTelegramRelayStatus,
   getPublicChannelUrl,
+  hasRelayEndpoint,
   ScoreSubmissionResult,
+  shareScoreCard,
   submitScoreToTelegram,
   TelegramRelayStatus,
 } from './game/telegramLeaderboard';
@@ -144,6 +146,7 @@ export default function App() {
   const [relayStatus, setRelayStatus] = useState<TelegramRelayStatus>(() => ({
     configured: false,
     channelUrl: getPublicChannelUrl(null),
+    relayEndpointAvailable: hasRelayEndpoint(),
   }));
   const [postingScore, setPostingScore] = useState(false);
   const [scorePostResult, setScorePostResult] = useState<ScoreSubmissionResult | null>(null);
@@ -511,7 +514,7 @@ export default function App() {
   const handlePostCurrentRun = useCallback(async () => {
     if (!runSummary) return;
     setPostingScore(true);
-    const res = await submitScoreToTelegram({
+    const payload = {
       driverName: saveRef.current.driverName,
       stageId: runSummary.stageId,
       vehicleId: runSummary.vehicleId,
@@ -519,7 +522,10 @@ export default function App() {
       flips: runSummary.flips,
       maxCombo: runSummary.maxCombo,
       isNewRecord: runSummary.isNewRecord,
-    });
+    };
+    const res = hasRelayEndpoint()
+      ? await submitScoreToTelegram(payload)
+      : await shareScoreCard(payload);
     setScorePostResult(res);
     setPostingScore(false);
   }, [runSummary]);
@@ -846,22 +852,22 @@ export default function App() {
       {/* TITLE SCREEN OVERLAY */}
       {gameState === 'TITLE_MENU' && !anyModalOpen && (
         <div
-          className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-6 md:p-8"
+          className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-6 md:p-8 short:p-2.5"
           style={{
-            paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
-            paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
-            paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+            paddingLeft: 'max(0.75rem, var(--safe-left))',
+            paddingRight: 'max(0.75rem, var(--safe-right))',
+            paddingTop: 'max(0.65rem, var(--safe-top))',
+            paddingBottom: 'max(0.65rem, var(--safe-bottom))',
           }}
         >
-          <div className="relative flex flex-col gap-2">
+          <div className="relative flex flex-col gap-1.5 short:gap-1">
             {/* Top-right Updates, Audio & Mute */}
             <div className="pointer-events-auto absolute right-0 top-0 z-10 flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleOpenUpdates}
                 aria-label={showNativeUpdateReady ? 'Update available' : 'Install and updates'}
-                className={`flex h-10 sm:h-11 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 sm:px-3 text-xs sm:text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                className={`flex h-9 sm:h-11 short:h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 sm:px-3 text-xs sm:text-sm short:text-xs font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                   showNativeUpdateReady
                     ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
                     : 'border-slate-700 bg-slate-950/90 text-slate-100 hover:bg-slate-800'
@@ -879,7 +885,7 @@ export default function App() {
                 type="button"
                 onClick={() => setAudioOpen(true)}
                 aria-label="Audio and drive settings"
-                className="flex h-10 sm:h-11 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950/90 px-2.5 sm:px-3 text-xs sm:text-sm font-bold text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                className="flex h-9 sm:h-11 short:h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950/90 px-2.5 sm:px-3 text-xs sm:text-sm short:text-xs font-bold text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 <SlidersHorizontal className="h-4 w-4 text-amber-400" aria-hidden="true" />
                 <span className="hidden min-[520px]:inline">Audio</span>
@@ -888,16 +894,16 @@ export default function App() {
                 type="button"
                 onClick={handleToggleMute}
                 aria-label={save.muted ? 'Unmute audio' : 'Mute audio'}
-                className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                className="flex h-9 w-9 sm:h-11 sm:w-11 short:h-9 short:w-9 shrink-0 items-center justify-center rounded-xl border border-slate-700 bg-slate-950/90 text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 {save.muted ? <VolumeX className="h-5 w-5 text-slate-400" /> : <Volume2 className="h-5 w-5" />}
               </button>
             </div>
 
-            <div className="pointer-events-auto max-w-4xl pr-36 min-[520px]:pr-[17rem]">
+            <div className="pointer-events-auto max-w-4xl pr-32 min-[520px]:pr-[17rem]">
               <TitleLockup />
 
-              <div className="mt-2 sm:mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm font-semibold text-white drop-shadow-[0_2px_4px_rgba(2,6,23,0.85)]">
+              <div className="mt-2 sm:mt-3 short:mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm short:text-xs font-semibold text-white drop-shadow-[0_2px_4px_rgba(2,6,23,0.85)]">
                 <span>{currentVehicle.name}</span>
                 <span className="text-slate-200">{currentStage.name}</span>
                 <span className="tabular-nums">Best {stageBest}m</span>
@@ -911,18 +917,18 @@ export default function App() {
                 )}
               </div>
 
-              <div className="mt-3 sm:mt-4 flex flex-wrap items-center gap-2 sm:gap-2.5">
+              <div className="mt-3 sm:mt-4 short:mt-2 flex flex-wrap items-center gap-2 sm:gap-2.5 short:gap-1.5">
                 <button
                   type="button"
                   onClick={handleStartRun}
-                  className="whitespace-nowrap shrink-0 rounded-xl bg-amber-500 px-5 py-2 sm:px-6 sm:py-2.5 font-display text-xl sm:text-2xl font-extrabold tracking-wide text-slate-950 shadow-xl transition-transform duration-150 hover:scale-[1.02] hover:bg-amber-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="whitespace-nowrap shrink-0 rounded-xl bg-amber-500 px-5 py-2 sm:px-6 sm:py-2.5 short:px-4 short:py-1.5 font-display text-xl sm:text-2xl short:text-lg font-extrabold tracking-wide text-slate-950 shadow-xl transition-transform duration-150 hover:scale-[1.02] hover:bg-amber-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   Drive Now
                 </button>
                 <button
                   type="button"
                   onClick={() => setGarageOpen(true)}
-                  className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2 sm:px-4 sm:py-2.5 short:px-3 short:py-1.5 text-xs sm:text-sm short:text-xs font-bold text-white shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   <Wrench className="h-4 w-4 text-amber-400" />
                   <span>Garage & Stages</span>
@@ -930,7 +936,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setLeaderboardOpen(true)}
-                  className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                  className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2 sm:px-4 sm:py-2.5 short:px-3 short:py-1.5 text-xs sm:text-sm short:text-xs font-bold text-slate-100 shadow-lg transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                 >
                   <Send className="h-4 w-4 text-sky-400" aria-hidden="true" />
                   <span>Score Channel</span>
@@ -938,7 +944,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleOpenDailyHub('quests')}
-                  className={`flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 short:px-3 short:py-1.5 text-xs sm:text-sm short:text-xs font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     readyQuestsCount > 0
                       ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
                       : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-800'
@@ -952,7 +958,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleOpenDailyHub('login')}
-                  className={`flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 short:px-3 short:py-1.5 text-xs sm:text-sm short:text-xs font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     dailyStatus.canClaimToday
                       ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
                       : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-800'
@@ -964,7 +970,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleOpenTrophies}
-                  className={`flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  className={`flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 rounded-xl border px-3.5 py-2 sm:px-4 sm:py-2.5 short:px-3 short:py-1.5 text-xs sm:text-sm short:text-xs font-bold shadow-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                     readyTrophiesCount > 0
                       ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200 hover:bg-emerald-900'
                       : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-800'
@@ -983,13 +989,13 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-            <p className="rounded-lg bg-slate-950/80 px-3 py-1.5 text-[11px] sm:text-xs font-medium text-slate-200 shadow">
+            <p className="rounded-lg bg-slate-950/80 px-3 py-1.5 short:py-1 text-[11px] sm:text-xs font-medium text-slate-200 shadow">
               {isTouchDevice
                 ? 'Tap Brake, Nitro, Lift & Gas pedals to climb hills and pull stunts'
                 : 'D / Right Gas · A / Left Brake · Shift / N Nitro · Space / W Lift · Esc / P Pause'}
             </p>
             {!isOnline && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950/80 px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-amber-300 shadow">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950/80 px-3 py-1.5 short:py-1 text-[11px] sm:text-xs font-semibold text-amber-300 shadow">
                 <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Offline Mode</span>
               </span>

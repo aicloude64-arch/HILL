@@ -53,22 +53,22 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-2 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-2 sm:p-4 short:p-1.5"
       style={{
-        paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
-        paddingTop: 'max(0.375rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.5rem, var(--safe-left))',
+        paddingRight: 'max(0.5rem, var(--safe-right))',
+        paddingTop: 'max(0.5rem, var(--safe-top))',
+        paddingBottom: 'max(0.5rem, var(--safe-bottom))',
       }}
       role="dialog"
       aria-modal="true"
       aria-label="App install and updates"
     >
-      <div className="flex max-h-[95dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[96dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-2 sm:px-5 sm:py-3">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 px-4 py-2 sm:px-5 sm:py-3 short:py-1.5">
           <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
-            <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
+            <h2 className="font-display text-lg sm:text-2xl short:text-lg font-extrabold tracking-wide text-white whitespace-nowrap">
               {isNativeApp ? 'App Updates' : 'Install & Updates'}
             </h2>
             <span className="font-mono text-xs text-slate-400 tabular-nums whitespace-nowrap">
@@ -88,7 +88,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-2 sm:px-5 sm:py-3 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-2 sm:px-5 sm:py-3 space-y-2.5">
           {/* Universal Cross-Platform Web / Desktop / iOS / Android Install Card */}
           {!isNativeApp && (
             <div className="space-y-1.5 rounded-xl border border-slate-800 bg-slate-950/75 p-3">
@@ -256,7 +256,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-2 border-t border-slate-800 px-4 py-2 sm:px-5 sm:py-2.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-800 px-4 py-2 sm:px-5 sm:py-2.5 short:py-1.5">
           <button
             type="button"
             disabled={checking}

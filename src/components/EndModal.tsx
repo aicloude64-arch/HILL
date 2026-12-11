@@ -53,31 +53,31 @@ export const EndModal: React.FC<EndModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/75 p-3 sm:p-4"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/75 p-2 sm:p-4 short:p-1.5"
       style={{
-        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
-        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.5rem, var(--safe-left))',
+        paddingRight: 'max(0.5rem, var(--safe-right))',
+        paddingTop: 'max(0.5rem, var(--safe-top))',
+        paddingBottom: 'max(0.5rem, var(--safe-bottom))',
       }}
       role="dialog"
       aria-modal="true"
       aria-label={isGameOver ? 'Run summary' : 'Game paused'}
     >
       <div
-        className={`w-full max-h-[92dvh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-4 sm:p-5 text-slate-100 shadow-2xl ${
+        className={`w-full max-h-[95dvh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-3.5 sm:p-5 short:p-3 text-slate-100 shadow-2xl ${
           isGameOver ? 'max-w-xl' : 'max-w-md'
         }`}
       >
         {isGameOver ? (
-          <div className="grid grid-cols-1 gap-4 min-[540px]:grid-cols-[1.25fr_0.9fr] min-[540px]:items-center min-[540px]:gap-6">
+          <div className="grid grid-cols-1 gap-3.5 min-[540px]:grid-cols-[1.2fr_0.95fr] min-[540px]:items-center min-[540px]:gap-5 short:gap-3">
             <div>
               <div className="flex items-baseline justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-semibold text-slate-400">
                     {STAGES[summary.stageId].name} · {VEHICLES[summary.vehicleId].name}
                   </p>
-                  <h2 className="mt-0.5 font-display text-3xl font-extrabold tracking-wide text-white leading-none">
+                  <h2 className="mt-0.5 font-display text-2xl sm:text-3xl short:text-2xl font-extrabold tracking-wide text-white leading-none">
                     {summary.reason === 'NECK_FLIP' ? 'Driver Down' : 'Out of Fuel'}
                   </h2>
                 </div>
@@ -88,38 +88,38 @@ export const EndModal: React.FC<EndModalProps> = ({
                 )}
               </div>
 
-              <div className="mt-3 flex items-baseline justify-between border-y border-slate-800 py-2.5">
+              <div className="mt-2.5 flex items-baseline justify-between border-y border-slate-800 py-2 short:mt-2 short:py-1.5">
                 <div>
                   <div className="text-[11px] font-medium text-slate-400">Distance Reached</div>
-                  <div className="font-display text-4xl font-extrabold text-white leading-none tabular-nums">
+                  <div className="font-display text-3xl sm:text-4xl short:text-3xl font-extrabold text-white leading-none tabular-nums">
                     {summary.distance}m
                   </div>
                 </div>
                 <div className="text-right">
                   <div className="text-[11px] font-medium text-slate-400">Stage Best</div>
-                  <div className="font-mono text-base font-bold text-slate-200 tabular-nums">
+                  <div className="font-mono text-sm sm:text-base font-bold text-slate-200 tabular-nums">
                     {summary.bestDistance}m
                   </div>
                 </div>
               </div>
 
-              <div className="mt-2.5 space-y-1.5 text-xs sm:text-sm">
+              <div className="mt-2 space-y-1 text-xs sm:text-sm short:text-xs">
                 <div className="flex items-center justify-between text-slate-300">
                   <span>Coins Collected</span>
                   <span className="font-mono tabular-nums">+{summary.pickupCoins.toLocaleString()}</span>
                 </div>
-                <div className="flex items-center justify-between text-slate-300">
-                  <span>
+                <div className="flex items-center justify-between gap-2 text-slate-300">
+                  <span className="truncate">
                     Stunts ({summary.flips} Flips · {summary.airtimeDistance}m Air
                     {summary.maxCombo > 1 ? ` · Max ${summary.maxCombo}x` : ''})
                   </span>
-                  <span className="font-mono tabular-nums">+{summary.stuntCoins.toLocaleString()}</span>
+                  <span className="font-mono tabular-nums shrink-0">+{summary.stuntCoins.toLocaleString()}</span>
                 </div>
                 <div className="flex items-center justify-between text-slate-300">
                   <span>Distance Milestones</span>
                   <span className="font-mono tabular-nums">+{summary.milestoneCoins.toLocaleString()}</span>
                 </div>
-                <div className="flex items-center justify-between border-t border-slate-800 pt-2 text-sm font-bold text-amber-300">
+                <div className="flex items-center justify-between border-t border-slate-800 pt-1.5 text-sm font-bold text-amber-300">
                   <span>Total Earned</span>
                   <span className="font-mono tabular-nums">+{summary.totalEarned.toLocaleString()} coins</span>
                 </div>
@@ -136,11 +136,11 @@ export const EndModal: React.FC<EndModalProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5 sm:gap-2 short:gap-1.5">
               <button
                 type="button"
                 onClick={onRestart}
-                className="w-full whitespace-nowrap rounded-xl bg-amber-500 px-5 py-2.5 text-base font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                className="w-full whitespace-nowrap rounded-xl bg-amber-500 px-4 py-2 sm:py-2.5 short:py-1.5 text-sm sm:text-base font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
               >
                 Drive Again
               </button>
@@ -148,7 +148,7 @@ export const EndModal: React.FC<EndModalProps> = ({
                 <button
                   type="button"
                   onClick={onOpenQuests}
-                  className="w-full whitespace-nowrap rounded-xl border border-emerald-400 bg-emerald-950/70 px-4 py-2 text-sm font-bold text-emerald-200 transition-colors hover:bg-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  className="w-full whitespace-nowrap rounded-xl border border-emerald-400 bg-emerald-950/70 px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-bold text-emerald-200 transition-colors hover:bg-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                 >
                   Daily Quests · {readyQuestsCount} Ready
                 </button>
@@ -157,7 +157,7 @@ export const EndModal: React.FC<EndModalProps> = ({
                 <button
                   type="button"
                   onClick={onOpenTrophies}
-                  className="w-full whitespace-nowrap rounded-xl border border-amber-400 bg-amber-950/60 px-4 py-2 text-sm font-bold text-amber-200 transition-colors hover:bg-amber-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                  className="w-full whitespace-nowrap rounded-xl border border-amber-400 bg-amber-950/60 px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-bold text-amber-200 transition-colors hover:bg-amber-900/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                 >
                   Trophy Room · {readyTrophiesCount} Ready
                 </button>
@@ -167,13 +167,13 @@ export const EndModal: React.FC<EndModalProps> = ({
                   type="button"
                   disabled={postingScore || Boolean(scorePostResult?.ok)}
                   onClick={onPostRunScore}
-                  className={`flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                  className={`flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                     scorePostResult?.ok
                       ? 'border-emerald-500/60 bg-emerald-950/50 text-emerald-200'
                       : 'border-sky-500/50 bg-sky-950/50 text-sky-200 hover:bg-sky-900/60 disabled:opacity-60'
                   }`}
                 >
-                  <Send className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                  <Send className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
                   <span>
                     {postingScore
                       ? 'Posting to Channel...'
@@ -191,24 +191,26 @@ export const EndModal: React.FC<EndModalProps> = ({
               <button
                 type="button"
                 onClick={onOpenChannel}
-                className="w-full whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                className="w-full whitespace-nowrap rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-1.5 sm:py-2 text-xs font-semibold text-sky-300 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
               >
                 Public Channel & Records
               </button>
-              <button
-                type="button"
-                onClick={onOpenGarage}
-                className="w-full whitespace-nowrap rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              >
-                Garage & Upgrades
-              </button>
-              <button
-                type="button"
-                onClick={onBackToTitle}
-                className="w-full whitespace-nowrap rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              >
-                Title Menu
-              </button>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-1">
+                <button
+                  type="button"
+                  onClick={onOpenGarage}
+                  className="w-full whitespace-nowrap rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                >
+                  Garage & Upgrades
+                </button>
+                <button
+                  type="button"
+                  onClick={onBackToTitle}
+                  className="w-full whitespace-nowrap rounded-xl border border-slate-700 px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                >
+                  Title Menu
+                </button>
+              </div>
             </div>
           </div>
         ) : (

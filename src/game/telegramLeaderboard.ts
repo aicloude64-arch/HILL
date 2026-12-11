@@ -1,10 +1,14 @@
 import { Capacitor } from '@capacitor/core';
+import { STAGES, VEHICLES } from './catalog';
 import { sanitizeDriverName } from './storage';
 import { StageId, VehicleId } from './types';
+
+export const DEFAULT_PUBLIC_CHANNEL_URL = 'https://t.me/crestlineclimb';
 
 export interface TelegramRelayStatus {
   configured: boolean;
   channelUrl: string | null;
+  relayEndpointAvailable: boolean;
 }
 
 export interface ScoreSubmissionPayload {
@@ -59,17 +63,22 @@ function getApiBaseUrl(): string | null {
       return null;
     }
   }
-  // Native Capacitor APK runs on capacitor://localhost; require VITE_SCORE_API_URL unless hosted remotely
+  // Native Capacitor APK runs on capacitor://localhost; require VITE_SCORE_API_URL for server relay
   if (Capacitor.isNativePlatform()) {
     return null;
   }
   return '';
 }
 
-export function getPublicChannelUrl(serverUrl?: string | null): string | null {
+export function hasRelayEndpoint(): boolean {
+  return getApiBaseUrl() !== null;
+}
+
+export function getPublicChannelUrl(serverUrl?: string | null): string {
   return (
     sanitizeTelegramChannelUrl(serverUrl) ||
-    sanitizeTelegramChannelUrl(import.meta.env.VITE_TELEGRAM_CHANNEL_URL)
+    sanitizeTelegramChannelUrl(import.meta.env.VITE_TELEGRAM_CHANNEL_URL) ||
+    DEFAULT_PUBLIC_CHANNEL_URL
   );
 }
 
@@ -77,7 +86,11 @@ export async function fetchTelegramRelayStatus(): Promise<TelegramRelayStatus> {
   const fallbackChannel = getPublicChannelUrl(null);
   const base = getApiBaseUrl();
   if (base === null) {
-    return { configured: false, channelUrl: fallbackChannel };
+    return {
+      configured: false,
+      channelUrl: fallbackChannel,
+      relayEndpointAvailable: false,
+    };
   }
 
   try {
@@ -86,7 +99,11 @@ export async function fetchTelegramRelayStatus(): Promise<TelegramRelayStatus> {
       signal: AbortSignal.timeout(4500),
     });
     if (!res.ok) {
-      return { configured: false, channelUrl: fallbackChannel };
+      return {
+        configured: false,
+        channelUrl: fallbackChannel,
+        relayEndpointAvailable: true,
+      };
     }
     const data = (await res.json()) as { configured?: boolean; channelUrl?: unknown };
     return {
@@ -94,10 +111,56 @@ export async function fetchTelegramRelayStatus(): Promise<TelegramRelayStatus> {
       channelUrl: getPublicChannelUrl(
         typeof data.channelUrl === 'string' ? data.channelUrl : null
       ),
+      relayEndpointAvailable: true,
     };
   } catch {
-    return { configured: false, channelUrl: fallbackChannel };
+    return {
+      configured: false,
+      channelUrl: fallbackChannel,
+      relayEndpointAvailable: true,
+    };
   }
+}
+
+export async function shareScoreCard(payload: ScoreSubmissionPayload): Promise<ScoreSubmissionResult> {
+  const driverName = sanitizeDriverName(payload.driverName, 'Trail Driver');
+  const distance = Math.max(0, Math.floor(payload.distance));
+  const stageName = STAGES[payload.stageId]?.name ?? payload.stageId;
+  const vehicleName = VEHICLES[payload.vehicleId]?.name ?? payload.vehicleId;
+  const channelUrl = getPublicChannelUrl(null);
+  const summaryText = [
+    `Crestline Climb — ${distance.toLocaleString()}m`,
+    `Driver: ${driverName}`,
+    `Stage: ${stageName} | Vehicle: ${vehicleName}`,
+    payload.flips > 0 ? `Stunts: ${payload.flips} Flips (${payload.maxCombo}x Combo)` : null,
+    `Channel: ${channelUrl}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      await navigator.share({
+        title: `Crestline Climb · ${distance}m`,
+        text: summaryText,
+      });
+      return { ok: true, message: 'Score card shared!' };
+    }
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(summaryText);
+      return { ok: true, message: 'Score summary copied to clipboard!' };
+    }
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return { ok: false, reason: 'relay_error', message: 'Share cancelled.' };
+    }
+  }
+
+  return {
+    ok: false,
+    reason: 'not_configured',
+    message: 'Open the Telegram channel button above to view community runs.',
+  };
 }
 
 export async function submitScoreToTelegram(
@@ -116,7 +179,7 @@ export async function submitScoreToTelegram(
     return {
       ok: false,
       reason: 'not_configured',
-      message: 'Channel relay URL not configured for APK build.',
+      message: 'Saved locally — tap Open Telegram Channel or Share Score.',
     };
   }
 
@@ -170,7 +233,7 @@ export async function submitScoreToTelegram(
       return {
         ok: false,
         reason: 'not_configured',
-        message: 'Channel bot secrets not configured yet — saved locally.',
+        message: 'Relay not active right now — saved locally.',
       };
     }
 

@@ -111,29 +111,29 @@ export const GarageModal: React.FC<GarageModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-2 sm:p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-2 sm:p-4 short:p-1.5"
       style={{
-        paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
-        paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.5rem, var(--safe-left))',
+        paddingRight: 'max(0.5rem, var(--safe-right))',
+        paddingTop: 'max(0.5rem, var(--safe-top))',
+        paddingBottom: 'max(0.5rem, var(--safe-bottom))',
       }}
       role="dialog"
       aria-modal="true"
       aria-label="Garage and stages"
     >
-      <div className="flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[96dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 sm:gap-3 border-b border-slate-800 px-3.5 py-2 sm:px-6 sm:py-3">
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-            <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
+        <div className="flex shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-slate-800 px-3.5 py-2 sm:px-6 sm:py-3 short:py-1.5">
+          <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
+            <h2 className="font-display text-lg sm:text-2xl short:text-lg font-extrabold tracking-wide text-white whitespace-nowrap">
               Garage & Stages
             </h2>
-            <div className="hidden min-[640px]:flex items-center gap-1 rounded-lg bg-slate-950 p-1">
+            <div className="hidden min-[700px]:flex items-center gap-1 rounded-lg bg-slate-950 p-1">
               <button
                 type="button"
                 onClick={() => setTab('vehicles')}
-                className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+                className={`whitespace-nowrap shrink-0 rounded-md px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs sm:text-sm short:text-xs font-semibold transition-colors ${
                   tab === 'vehicles'
                     ? 'bg-amber-500 text-slate-950'
                     : 'text-slate-300 hover:text-white'
@@ -144,7 +144,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
               <button
                 type="button"
                 onClick={() => setTab('paint')}
-                className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+                className={`flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs sm:text-sm short:text-xs font-semibold transition-colors ${
                   tab === 'paint'
                     ? 'bg-amber-500 text-slate-950'
                     : 'text-slate-300 hover:text-white'
@@ -156,7 +156,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
               <button
                 type="button"
                 onClick={() => setTab('stages')}
-                className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors ${
+                className={`whitespace-nowrap shrink-0 rounded-md px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs sm:text-sm short:text-xs font-semibold transition-colors ${
                   tab === 'stages'
                     ? 'bg-amber-500 text-slate-950'
                     : 'text-slate-300 hover:text-white'
@@ -167,17 +167,17 @@ export const GarageModal: React.FC<GarageModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
             {save.freeParts > 0 && (
               <div
-                className="hidden min-[460px]:flex items-center gap-1 font-mono text-xs sm:text-base font-bold text-emerald-300 tabular-nums whitespace-nowrap"
+                className="hidden min-[460px]:flex items-center gap-1 font-mono text-xs sm:text-base short:text-xs font-bold text-emerald-300 tabular-nums whitespace-nowrap"
                 title="Free vehicle parts ready to install"
               >
                 <Wrench className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
                 <span>{save.freeParts} free</span>
               </div>
             )}
-            <div className="flex items-center gap-1.5 font-mono text-sm sm:text-base font-bold text-amber-300 tabular-nums">
+            <div className="flex items-center gap-1.5 font-mono text-sm sm:text-base short:text-sm font-bold text-amber-300 tabular-nums">
               <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0" aria-hidden="true">
                 <circle cx="10" cy="10" r="8.5" fill="#FACC15" stroke="#92400E" strokeWidth="2" />
                 <circle cx="10" cy="10" r="4.5" fill="#FEF08A" />
@@ -188,19 +188,19 @@ export const GarageModal: React.FC<GarageModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close garage"
-              className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              className="flex h-8 w-8 sm:h-10 sm:w-10 short:h-8 short:w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        {/* Portrait-only compact tabs bar */}
-        <div className="flex min-[640px]:hidden items-center gap-1 border-b border-slate-800/80 bg-slate-950/70 px-3 py-1.5">
+        {/* Narrow-width compact tabs bar */}
+        <div className="flex shrink-0 min-[700px]:hidden items-center gap-1 border-b border-slate-800/80 bg-slate-950/70 px-3 py-1.5">
           <button
             type="button"
             onClick={() => setTab('vehicles')}
-            className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
               tab === 'vehicles' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -209,7 +209,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
           <button
             type="button"
             onClick={() => setTab('paint')}
-            className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
               tab === 'paint' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -218,7 +218,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
           <button
             type="button"
             onClick={() => setTab('stages')}
-            className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`flex-1 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
               tab === 'stages' ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'
             }`}
           >
@@ -227,11 +227,11 @@ export const GarageModal: React.FC<GarageModalProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-3.5 py-3 sm:px-6 sm:py-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 sm:px-6 sm:py-4 short:py-2.5">
           {tab === 'vehicles' ? (
             <div className="space-y-4 sm:space-y-5">
               {/* 5-Vehicle Selector Grid */}
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2.5 min-[500px]:grid-cols-2 min-[740px]:grid-cols-3">
                 {VEHICLE_ORDER.map((vid) => {
                   const spec = VEHICLES[vid];
                   const unlocked = save.unlockedVehicles.includes(vid);
@@ -612,7 +612,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2 min-[740px]:grid-cols-3">
               {STAGE_ORDER.map((sid) => {
                 const st = STAGES[sid];
                 const unlocked = save.unlockedStages.includes(sid);
@@ -734,7 +734,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-slate-800 px-4 py-2 sm:px-6 sm:py-3">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-800 px-4 py-2 sm:px-6 sm:py-3 short:py-1.5">
           <div className="text-xs text-slate-400 truncate">
             <span>{VEHICLES[save.selectedVehicle].name}</span>
             <span className="mx-2" aria-hidden="true">·</span>
@@ -744,14 +744,14 @@ export const GarageModal: React.FC<GarageModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="whitespace-nowrap shrink-0 rounded-lg border border-slate-700 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-200 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              className="whitespace-nowrap shrink-0 rounded-lg border border-slate-700 px-3.5 py-2 short:py-1.5 text-xs sm:text-sm font-semibold text-slate-200 transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
               Back
             </button>
             <button
               type="button"
               onClick={onStartDrive}
-              className="whitespace-nowrap shrink-0 rounded-lg bg-amber-500 px-4 py-2 text-xs sm:text-sm font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+              className="whitespace-nowrap shrink-0 rounded-lg bg-amber-500 px-4 py-2 short:py-1.5 text-xs sm:text-sm font-extrabold text-slate-950 transition-colors hover:bg-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
             >
               Drive Now
             </button>

@@ -53,12 +53,12 @@ export const TrophyRoomModal: React.FC<TrophyRoomModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/75 p-1.5 sm:p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/80 p-1.5 sm:p-4"
       style={{
-        paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
-        paddingTop: 'max(0.375rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.5rem, var(--safe-left))',
+        paddingRight: 'max(0.5rem, var(--safe-right))',
+        paddingTop: 'max(0.5rem, var(--safe-top))',
+        paddingBottom: 'max(0.5rem, var(--safe-bottom))',
       }}
       role="dialog"
       aria-modal="true"
@@ -66,9 +66,9 @@ export const TrophyRoomModal: React.FC<TrophyRoomModalProps> = ({
     >
       <div className="flex max-h-[96dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3.5 py-1.5 sm:px-5 sm:py-2.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 px-3.5 py-1.5 sm:px-5 sm:py-2.5 short:py-1.5">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
+            <h2 className="font-display text-lg sm:text-2xl short:text-lg font-extrabold tracking-wide text-white whitespace-nowrap">
               Trophy Room
             </h2>
             <span className="font-mono text-xs sm:text-sm font-bold text-amber-300 tabular-nums whitespace-nowrap">
@@ -119,7 +119,7 @@ export const TrophyRoomModal: React.FC<TrophyRoomModalProps> = ({
         </div>
 
         {/* Portrait-only compact filter bar */}
-        <div className="flex min-[560px]:hidden items-center gap-1 border-b border-slate-800/80 bg-slate-950/70 px-3 py-1.5 overflow-x-auto">
+        <div className="flex shrink-0 min-[560px]:hidden items-center gap-1 border-b border-slate-800/80 bg-slate-950/70 px-3 py-1.5 overflow-x-auto">
           {FILTER_OPTIONS.map((opt) => (
             <button
               key={opt}
@@ -136,25 +136,24 @@ export const TrophyRoomModal: React.FC<TrophyRoomModalProps> = ({
           ))}
         </div>
 
-        {/* Career Milestone Totals Bar */}
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border-b border-slate-800/80 bg-slate-950/50 px-3.5 py-1.5 sm:px-5 text-[11px] sm:text-xs text-slate-300">
-          <span className="font-semibold text-slate-400">Career Totals:</span>
-          <span className="font-mono font-bold text-white tabular-nums">
-            {save.careerStats.totalDistance.toLocaleString()}m climbed
-          </span>
-          <span aria-hidden="true" className="text-slate-600">·</span>
-          <span className="font-mono font-bold text-white tabular-nums">
-            {save.careerStats.totalFlips.toLocaleString()} flips
-          </span>
-          <span aria-hidden="true" className="text-slate-600">·</span>
-          <span className="font-mono font-bold text-white tabular-nums">
-            {totalUpgrades} vehicle upgrades
-          </span>
-        </div>
+        {/* Trophy Shelves & Career Totals Scroll Area */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2 sm:px-5 sm:py-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-1.5 text-[11px] sm:text-xs text-slate-300">
+            <span className="font-semibold text-slate-400">Career Totals:</span>
+            <span className="font-mono font-bold text-white tabular-nums">
+              {save.careerStats.totalDistance.toLocaleString()}m climbed
+            </span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="font-mono font-bold text-white tabular-nums">
+              {save.careerStats.totalFlips.toLocaleString()} flips
+            </span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="font-mono font-bold text-white tabular-nums">
+              {totalUpgrades} vehicle upgrades
+            </span>
+          </div>
 
-        {/* Trophy Shelves Grid */}
-        <div className="flex-1 overflow-y-auto px-3.5 py-2 sm:px-5 sm:py-3">
-          <div className="grid grid-cols-1 gap-2 min-[560px]:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 min-[560px]:grid-cols-2 min-[740px]:grid-cols-3">
             {visible.map((item) => {
               const { spec, progress, unlocked, claimed, ratio } = item;
               const canClaim = unlocked && !claimed;
@@ -254,7 +253,7 @@ export const TrophyRoomModal: React.FC<TrophyRoomModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3.5 py-1.5 sm:px-5 sm:py-2.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-3.5 py-1.5 sm:px-5 sm:py-2.5 short:py-1.5">
           <div className="min-w-0 flex-1 text-xs sm:text-sm">
             {justClaimed ? (
               <p className="font-semibold text-emerald-300 truncate">

@@ -116,22 +116,22 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
 }) => {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-2 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-2 sm:p-4 short:p-1.5"
       style={{
-        paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
-        paddingTop: 'max(0.375rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.5rem, var(--safe-left))',
+        paddingRight: 'max(0.5rem, var(--safe-right))',
+        paddingTop: 'max(0.5rem, var(--safe-top))',
+        paddingBottom: 'max(0.5rem, var(--safe-bottom))',
       }}
       role="dialog"
       aria-modal="true"
       aria-label="Audio and drive settings"
     >
-      <div className="flex max-h-[95dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[96dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-1.5 sm:px-5 sm:py-2.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 px-4 py-1.5 sm:px-5 sm:py-2.5 short:py-1.5">
           <div className="flex items-baseline gap-2.5 min-w-0">
-            <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-wide text-white whitespace-nowrap">
+            <h2 className="font-display text-lg sm:text-2xl short:text-lg font-extrabold tracking-wide text-white whitespace-nowrap">
               Audio & Feel
             </h2>
             <span className={`text-xs font-semibold whitespace-nowrap ${muted ? 'text-red-400' : 'text-emerald-300'}`}>
@@ -164,7 +164,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
         </div>
 
         {/* Sliders & Toggles */}
-        <div className="flex-1 overflow-y-auto px-4 py-1.5 sm:px-5 sm:py-2.5 space-y-1.5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-1.5 sm:px-5 sm:py-2.5 space-y-1.5">
           <ChannelRow
             id="audio-music-slider"
             label="Music Groove"
@@ -242,7 +242,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-2 border-t border-slate-800 px-4 py-2 sm:px-5 sm:py-2.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-800 px-4 py-2 sm:px-5 sm:py-2.5 short:py-1.5">
           <button
             type="button"
             onClick={onReset}

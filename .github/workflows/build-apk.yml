@@ -64,6 +64,8 @@ jobs:
         env:
           VITE_APP_VERSION: ${{ steps.meta.outputs.version }}
           VITE_APP_BUILD: ${{ steps.meta.outputs.build }}
+          VITE_SCORE_API_URL: ${{ secrets.VITE_SCORE_API_URL }}
+          VITE_TELEGRAM_CHANNEL_URL: ${{ secrets.VITE_TELEGRAM_CHANNEL_URL }}
         run: npm run build
 
       - name: Sync Capacitor Android project

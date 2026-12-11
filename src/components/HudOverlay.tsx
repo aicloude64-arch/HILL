@@ -35,18 +35,18 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
   return (
     <div
-      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-5"
+      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-5 short:p-2"
       style={{
-        paddingLeft: 'max(0.75rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.75rem, env(safe-area-inset-right))',
-        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.65rem, var(--safe-left))',
+        paddingRight: 'max(0.65rem, var(--safe-right))',
+        paddingTop: 'max(0.6rem, var(--safe-top))',
+        paddingBottom: 'max(0.6rem, var(--safe-bottom))',
       }}
     >
       {/* Top Row: Telemetry left, Mute + Pause right */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-700/80 bg-slate-950/90 px-3.5 py-2.5 shadow-lg">
+      <div className="flex items-start justify-between gap-2 sm:gap-4">
+        <div className="flex flex-col gap-1.5 short:gap-1">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 rounded-xl border border-slate-700/80 bg-slate-950/90 px-3 py-2 sm:px-3.5 sm:py-2.5 short:px-2.5 short:py-1.5 shadow-lg">
             {/* Fuel Meter */}
             <div className="flex items-center gap-2.5">
               <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-red-400" fill="none" stroke="currentColor" strokeWidth="2.2">
@@ -197,16 +197,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             onPointerCancel={() => onBrakeChange(false)}
             onLostPointerCapture={() => onBrakeChange(false)}
             aria-label="Brake or tilt forward"
-            className={`pointer-events-auto touch-none flex flex-col items-center justify-center rounded-xl border-2 px-3.5 sm:px-5 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+            className={`pointer-events-auto touch-none flex flex-col items-center justify-center rounded-xl border-2 px-3.5 sm:px-5 py-2.5 sm:py-3 short:py-2 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
               hud.brakeHeld
                 ? 'translate-y-1 scale-95 border-red-400 bg-red-600 text-white'
                 : 'border-slate-600 bg-slate-900/90 text-slate-100 hover:bg-slate-800'
             }`}
           >
-            <span className="font-display text-lg sm:text-xl font-extrabold tracking-wider leading-none whitespace-nowrap">
+            <span className="font-display text-lg sm:text-xl short:text-base font-extrabold tracking-wider leading-none whitespace-nowrap">
               BRAKE
             </span>
-            <span className="mt-1 text-[11px] font-medium text-slate-300 whitespace-nowrap">
+            <span className="mt-1 short:mt-0.5 text-[11px] short:text-[10px] font-medium text-slate-300 whitespace-nowrap">
               {isTouchDevice ? 'Hold to Slow' : 'A / Left'}
             </span>
           </button>
@@ -232,7 +232,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 ? 'Activate nitro boost'
                 : `Nitro recharging, ${hud.nitroCooldownSeconds.toFixed(1)} seconds`
             }
-            className={`pointer-events-auto touch-none relative overflow-hidden flex min-w-[84px] sm:min-w-[106px] flex-col items-center justify-center rounded-xl border-2 px-3 sm:px-4 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+            className={`pointer-events-auto touch-none relative overflow-hidden flex min-w-[80px] sm:min-w-[106px] flex-col items-center justify-center rounded-xl border-2 px-3 sm:px-4 py-2.5 sm:py-3 short:py-2 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
               hud.nitroActive
                 ? 'scale-[1.03] border-yellow-300 bg-orange-500 text-slate-950'
                 : hud.nitroReady
@@ -250,7 +250,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               }`}
               style={{ transform: `scaleX(${hud.nitroCharge})` }}
             />
-            <span className="flex items-center gap-1 font-display text-lg sm:text-xl font-extrabold tracking-wider leading-none whitespace-nowrap">
+            <span className="flex items-center gap-1 font-display text-lg sm:text-xl short:text-base font-extrabold tracking-wider leading-none whitespace-nowrap">
               <Flame
                 className={`h-4 w-4 shrink-0 ${
                   hud.nitroActive || hud.nitroReady ? 'text-slate-950' : 'text-orange-400'
@@ -260,7 +260,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               <span>NITRO</span>
             </span>
             <span
-              className={`mt-1 text-[11px] font-semibold leading-none whitespace-nowrap tabular-nums ${
+              className={`mt-1 short:mt-0.5 text-[11px] short:text-[10px] font-semibold leading-none whitespace-nowrap tabular-nums ${
                 hud.nitroActive || hud.nitroReady ? 'text-slate-950/90' : 'text-slate-300'
               }`}
             >
@@ -291,7 +291,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             onPointerCancel={() => onLiftChange(false)}
             onLostPointerCapture={() => onLiftChange(false)}
             aria-label="Hydraulic lift jump"
-            className={`pointer-events-auto touch-none relative overflow-hidden flex flex-col items-center justify-center rounded-xl border-2 px-3.5 sm:px-5 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
+            className={`pointer-events-auto touch-none relative overflow-hidden flex flex-col items-center justify-center rounded-xl border-2 px-3.5 sm:px-5 py-2.5 sm:py-3 short:py-2 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
               hud.liftHeld && hud.liftReady
                 ? 'translate-y-1 scale-95 border-sky-300 bg-sky-500 text-slate-950'
                 : hud.liftReady
@@ -303,10 +303,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5 bg-sky-300 origin-left transition-transform duration-75"
               style={{ transform: `scaleX(${hud.liftCharge})` }}
             />
-            <span className="font-display text-lg sm:text-xl font-extrabold tracking-wider leading-none whitespace-nowrap">
+            <span className="font-display text-lg sm:text-xl short:text-base font-extrabold tracking-wider leading-none whitespace-nowrap">
               LIFT
             </span>
-            <span className={`mt-1 text-[11px] font-medium whitespace-nowrap ${hud.liftReady ? 'text-sky-100' : 'text-slate-400'}`}>
+            <span className={`mt-1 short:mt-0.5 text-[11px] short:text-[10px] font-medium whitespace-nowrap ${hud.liftReady ? 'text-sky-100' : 'text-slate-400'}`}>
               {hud.liftReady ? (isTouchDevice ? 'Tap to Jump' : 'Space / W') : 'Charging'}
             </span>
           </button>
@@ -326,16 +326,16 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             onPointerCancel={() => onGasChange(false)}
             onLostPointerCapture={() => onGasChange(false)}
             aria-label="Gas or tilt back"
-            className={`pointer-events-auto touch-none flex flex-col items-center justify-center rounded-xl border-2 px-4 sm:px-6 py-2.5 sm:py-3 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+            className={`pointer-events-auto touch-none flex flex-col items-center justify-center rounded-xl border-2 px-4 sm:px-6 py-2.5 sm:py-3 short:py-2 shadow-xl transition-transform duration-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
               hud.gasHeld
                 ? 'translate-y-1 scale-95 border-emerald-300 bg-emerald-600 text-white'
                 : 'border-slate-600 bg-slate-900/90 text-slate-100 hover:bg-slate-800'
             }`}
           >
-            <span className="font-display text-lg sm:text-xl font-extrabold tracking-wider leading-none whitespace-nowrap">
+            <span className="font-display text-lg sm:text-xl short:text-base font-extrabold tracking-wider leading-none whitespace-nowrap">
               GAS
             </span>
-            <span className="mt-1 text-[11px] font-medium text-slate-300 whitespace-nowrap">
+            <span className="mt-1 short:mt-0.5 text-[11px] short:text-[10px] font-medium text-slate-300 whitespace-nowrap">
               {isTouchDevice ? 'Hold to Drive' : 'D / Right'}
             </span>
           </button>
