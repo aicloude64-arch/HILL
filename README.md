@@ -6,11 +6,12 @@
 
 ## Play & Install on Any Device
 
-### 1. Android Phone / Tablet (Direct APK)
+### 1. Android Phone / Tablet (Direct APK + In-App Auto-Updates)
 - **Direct APK Download:** [`CrestlineClimb.apk`](https://github.com/aicloude64-arch/HILL/releases/download/latest/CrestlineClimb.apk)
 - **Releases Page:** [Latest Release on GitHub](https://github.com/aicloude64-arch/HILL/releases/latest)
 - Open the `.apk` file on your Android device, allow **Install unknown apps** if prompted, and launch **Crestline Climb**.
-- **Built-In Update Checker:** Future APK releases automatically highlight an **Update Ready** option right on the Title Screen so installed APK players can download the latest build with one tap while keeping all saved coins, unlocks, and paint jobs.
+- **In-App OTA Auto-Update (`@capgo/capacitor-updater`):** After installing the OTA-ready APK once, future gameplay, stage, and UI patches (`crestline-web-bundle.zip`) download and apply automatically inside the app—without needing to re-download or reinstall `.apk` files (while keeping all coins, unlocks, and custom paint saved).
+- **Phone Landscape & Cutout Ready:** Adapts cleanly to compact Android landscape viewports (`max-height: 460px`), status/navigation bars, and camera cutouts.
 
 ### 2. Windows, Mac, Linux, Chromebook & Android Browser (Installable Offline PWA)
 - Open the game web URL in **Chrome**, **Edge**, or any modern browser and tap **Install App** (or open **Install / App** in the top-right bar) to save it as a standalone desktop or mobile app.
@@ -159,8 +160,8 @@ Switch to the **Stages** tab to unlock all six tracks, each with unique gravity,
 
 ---
 
-### 14. Cross-Platform Install & In-App Updates
+### 14. Cross-Platform Install & In-App OTA Updates
 ![Crestline Climb Install and Updates Hub](docs/screenshots/11-install-and-updates.png)
 
-- **Android APK Players:** Automatically checks GitHub Releases on launch and highlights **Update Ready** on the Title Screen whenever a newer APK build is published, letting users download the latest installer directly.
+- **Android APK Players (Live In-App Updates):** Checks GitHub Releases on launch, silently downloads and verifies SHA-256 `crestline-web-bundle.zip` patches in the background, and highlights **Update Ready** on the Title Screen so updates apply inside the app on next launch or tap without re-downloading the full APK (falling back to direct APK download only if native plugins change).
 - **Web, Desktop & iOS Players:** Install straight from the browser for standalone offline play and automatic Service Worker updates, or grab the Android APK anytime from the same hub.

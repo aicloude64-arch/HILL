@@ -6,8 +6,10 @@ import {
   Laptop,
   MonitorDown,
   RefreshCw,
+  RotateCcw,
   Share,
   Smartphone,
+  Sparkles,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -16,6 +18,7 @@ import {
   CURRENT_APP_VERSION,
   DIRECT_APK_URL,
   formatApkSize,
+  OtaBundleState,
   RELEASES_PAGE_URL,
   UpdateCheckResult,
 } from '../game/updates';
@@ -24,22 +27,47 @@ import { usePWAInstall } from '../game/usePWAInstall';
 interface UpdateModalProps {
   result: UpdateCheckResult | null;
   checking: boolean;
+  otaState?: OtaBundleState;
+  effectiveVersion?: string;
+  effectiveBuild?: number;
+  isOtaBundle?: boolean;
+  onDownloadAndApplyOta?: (applyNow: boolean) => void;
+  onRestartToApplyOta?: () => void;
   onCheckAgain: () => void;
   onClose: () => void;
 }
 
+const DEFAULT_OTA_STATE: OtaBundleState = {
+  phase: 'idle',
+  percent: 0,
+  stagedVersion: null,
+};
+
 export const UpdateModal: React.FC<UpdateModalProps> = ({
   result,
   checking,
+  otaState = DEFAULT_OTA_STATE,
+  effectiveVersion = CURRENT_APP_VERSION,
+  effectiveBuild = CURRENT_APP_BUILD,
+  isOtaBundle = false,
+  onDownloadAndApplyOta,
+  onRestartToApplyOta,
   onCheckAgain,
   onClose,
 }) => {
   const { isInstallable, isInstalled, isIOS, isNativeApp, install } = usePWAInstall();
   const remote = result?.remote ?? null;
   const apkSizeLabel = formatApkSize(remote?.apkSizeBytes ?? null);
+  const bundleSizeLabel = formatApkSize(remote?.bundleSizeBytes ?? null);
   const apkUrl = remote?.apkUrl || DIRECT_APK_URL;
   const releasePageUrl = remote?.releasePageUrl || RELEASES_PAGE_URL;
-  const showApkUpdateAlert = isNativeApp && Boolean(result?.updateAvailable && remote);
+  const showNativeUpdateAlert = isNativeApp && Boolean(result?.updateAvailable && remote);
+  const canUseOta = Boolean(showNativeUpdateAlert && result?.otaAvailable && onDownloadAndApplyOta);
+
+  const isDownloadingOta = otaState.phase === 'downloading';
+  const isApplyingOta = otaState.phase === 'applying';
+  const isStagedOta = otaState.phase === 'staged';
+  const isErrorOta = otaState.phase === 'error';
 
   const handleCheckAll = () => {
     if (!isNativeApp && 'serviceWorker' in navigator) {
@@ -72,8 +100,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               {isNativeApp ? 'App Updates' : 'Install & Updates'}
             </h2>
             <span className="font-mono text-xs text-slate-400 tabular-nums whitespace-nowrap">
-              v{CURRENT_APP_VERSION}
-              {isNativeApp ? ` · Build ${CURRENT_APP_BUILD}` : ''}
+              v{effectiveVersion}
+              {isNativeApp ? ` · Build ${effectiveBuild}` : ''}
+              {isNativeApp && isOtaBundle ? ' · Live Patch' : ''}
             </span>
           </div>
 
@@ -137,13 +166,102 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             </div>
           )}
 
-          {/* APK Release / Update Status */}
+          {/* Native Android OTA / APK Release Status */}
           {isNativeApp && checking && !result ? (
             <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/65 px-4 py-3 text-sm text-slate-300">
               <RefreshCw className="h-5 w-5 shrink-0 animate-spin text-amber-400" aria-hidden="true" />
               <span>Checking latest release...</span>
             </div>
-          ) : showApkUpdateAlert && remote ? (
+          ) : canUseOta && remote ? (
+            <div className="space-y-2 rounded-xl border border-emerald-500/45 bg-emerald-950/30 p-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-emerald-300 shrink-0" aria-hidden="true" />
+                  <h3 className="text-sm font-bold text-white">
+                    {isStagedOta
+                      ? `Live Update Downloaded · v${remote.version}`
+                      : `In-App Update Ready · v${remote.version}`}
+                  </h3>
+                </div>
+                <span className="font-mono text-xs text-emerald-300 tabular-nums">
+                  Build {remote.build}
+                  {bundleSizeLabel ? ` · ${bundleSizeLabel}` : ''}
+                </span>
+              </div>
+
+              <p className="text-xs leading-relaxed text-slate-200">{remote.notes}</p>
+
+              {isDownloadingOta && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-emerald-200">
+                    <span>Downloading live patch inside app...</span>
+                    <span className="font-mono tabular-nums">{otaState.percent}%</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-900">
+                    <div
+                      className="h-full bg-emerald-400 transition-all duration-150"
+                      style={{ width: `${Math.max(4, otaState.percent)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {isErrorOta && otaState.errorMessage && (
+                <p className="rounded-lg border border-amber-500/40 bg-amber-950/40 px-2.5 py-1.5 text-xs text-amber-200">
+                  {otaState.errorMessage}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                {isStagedOta && onRestartToApplyOta ? (
+                  <button
+                    type="button"
+                    onClick={onRestartToApplyOta}
+                    className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-emerald-400 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 transition-colors hover:bg-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  >
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                    <span>Restart App to Apply</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isDownloadingOta || isApplyingOta}
+                    onClick={() => onDownloadAndApplyOta?.(true)}
+                    className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-emerald-400 px-3.5 py-1.5 text-xs font-extrabold text-slate-950 transition-colors hover:bg-emerald-300 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  >
+                    {isDownloadingOta || isApplyingOta ? (
+                      <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {isApplyingOta
+                        ? 'Applying Update...'
+                        : isDownloadingOta
+                        ? `Downloading ${otaState.percent}%`
+                        : isErrorOta
+                        ? 'Retry Live Update'
+                        : 'Download & Apply Live Update'}
+                    </span>
+                  </button>
+                )}
+
+                <a
+                  href={releasePageUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Release Notes</span>
+                </a>
+              </div>
+
+              <p className="text-[11px] text-slate-400">
+                Updates right inside the app—no need to download a new APK. Your coins, unlocks, and custom paint stay saved.
+              </p>
+            </div>
+          ) : showNativeUpdateAlert && remote ? (
             <div className="space-y-2 rounded-xl border border-emerald-500/45 bg-emerald-950/30 p-3">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -158,9 +276,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 </span>
               </div>
 
-              <p className="text-xs leading-relaxed text-slate-200">
-                {remote.notes}
-              </p>
+              <p className="text-xs leading-relaxed text-slate-200">{remote.notes}</p>
 
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
                 <a
@@ -186,7 +302,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               </div>
 
               <p className="text-[11px] text-slate-400">
-                Install the APK on Android—your coins, unlocks, and custom paint stay saved.
+                Install this APK once to enable automatic in-app updates—all future game updates will apply inside the app.
               </p>
             </div>
           ) : isNativeApp && result?.status === 'error' ? (
@@ -226,7 +342,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
               <p className="text-xs text-slate-300 leading-relaxed">
                 {isNativeApp
-                  ? 'Whenever a new feature launches, an update option will highlight automatically on the title screen.'
+                  ? 'Future gameplay, stage, and UI updates download automatically inside the app—no APK re-download needed.'
                   : 'Web & PWA players update automatically. Android users can also download the standalone APK below.'}
               </p>
 
@@ -239,7 +355,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                   className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 hover:text-white"
                 >
                   <Smartphone className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-                  <span>Download Android APK</span>
+                  <span>{isNativeApp ? 'Share / Re-download APK' : 'Download Android APK'}</span>
                 </a>
                 <a
                   href={releasePageUrl}
@@ -259,7 +375,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-800 px-4 py-2 sm:px-5 sm:py-2.5 short:py-1.5">
           <button
             type="button"
-            disabled={checking}
+            disabled={checking || isDownloadingOta || isApplyingOta}
             onClick={handleCheckAll}
             className="flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-slate-700 px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
           >

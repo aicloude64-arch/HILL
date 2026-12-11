@@ -14,6 +14,14 @@ const config: CapacitorConfig = {
       style: 'DARK',
       insetsHandling: 'css',
     },
+    CapacitorUpdater: {
+      autoUpdate: 'off',
+      statsUrl: '',
+      resetWhenUpdate: true,
+      autoDeleteFailed: true,
+      autoDeletePrevious: true,
+      appReadyTimeout: 10000,
+    },
   },
 };
 

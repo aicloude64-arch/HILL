@@ -69,7 +69,18 @@ import {
   VehicleCustomization,
   VehicleId,
 } from './game/types';
-import { checkForAppUpdate, UpdateCheckResult } from './game/updates';
+import {
+  applyStagedOtaUpdate,
+  checkForAppUpdate,
+  CURRENT_APP_BUILD,
+  CURRENT_APP_VERSION,
+  downloadAndStageOtaUpdate,
+  getEffectiveAppVersionInfo,
+  markNativeAppReady,
+  OtaBundleState,
+  RemoteReleaseInfo,
+  UpdateCheckResult,
+} from './game/updates';
 import { useOnlineStatus } from './game/usePWAInstall';
 
 const INITIAL_HUD: HudSnapshot = {
@@ -130,6 +141,20 @@ export default function App() {
   const [updateOpen, setUpdateOpen] = useState(false);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [effectiveVersionInfo, setEffectiveVersionInfo] = useState<{
+    version: string;
+    build: number;
+    isOtaBundle: boolean;
+  }>({
+    version: CURRENT_APP_VERSION,
+    build: CURRENT_APP_BUILD,
+    isOtaBundle: false,
+  });
+  const [otaState, setOtaState] = useState<OtaBundleState>({
+    phase: 'idle',
+    percent: 0,
+    stagedVersion: null,
+  });
   const [dailyTab, setDailyTab] = useState<DailyModalTab>('quests');
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
   const [justClaimedLogin, setJustClaimedLogin] = useState<DailyRewardSpec | null>(null);
@@ -213,12 +238,55 @@ export default function App() {
     updateOpenRef.current = updateOpen;
   }, [updateOpen]);
 
+  const otaBusyRef = useRef(false);
+
+  const stageOtaUpdate = useCallback(async (remote: RemoteReleaseInfo, applyNow: boolean) => {
+    if (!Capacitor.isNativePlatform() || otaBusyRef.current) return;
+    otaBusyRef.current = true;
+    setOtaState({ phase: 'downloading', percent: 0, stagedVersion: null });
+    try {
+      const outcome = await downloadAndStageOtaUpdate(remote, {
+        applyNow,
+        onProgress: (percent) => {
+          setOtaState((prev) =>
+            prev.phase === 'downloading' ? { ...prev, percent } : prev
+          );
+        },
+      });
+      if (outcome.ok) {
+        setOtaState({
+          phase: applyNow ? 'applying' : 'staged',
+          percent: 100,
+          stagedVersion: outcome.stagedVersion,
+        });
+      } else {
+        setOtaState({
+          phase: 'error',
+          percent: 0,
+          stagedVersion: null,
+          errorMessage: outcome.errorMessage,
+        });
+      }
+    } finally {
+      otaBusyRef.current = false;
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
+    void markNativeAppReady();
+    void getEffectiveAppVersionInfo().then((info) => {
+      if (!cancelled) setEffectiveVersionInfo(info);
+    });
+
     setUpdateChecking(true);
     checkForAppUpdate({ force: false })
       .then((res) => {
-        if (!cancelled) setUpdateResult(res);
+        if (cancelled) return;
+        setUpdateResult(res);
+        if (Capacitor.isNativePlatform() && res.otaAvailable && res.remote) {
+          void stageOtaUpdate(res.remote, false);
+        }
       })
       .finally(() => {
         if (!cancelled) setUpdateChecking(false);
@@ -226,7 +294,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [stageOtaUpdate]);
 
   // Check Telegram public channel relay configuration on startup
   useEffect(() => {
@@ -809,14 +877,34 @@ export default function App() {
     }));
   };
 
-  const handleCheckUpdates = useCallback(async (force = true) => {
-    setUpdateChecking(true);
-    try {
-      const res = await checkForAppUpdate({ force });
-      setUpdateResult(res);
-    } finally {
-      setUpdateChecking(false);
-    }
+  const handleCheckUpdates = useCallback(
+    async (force = true) => {
+      setUpdateChecking(true);
+      try {
+        const res = await checkForAppUpdate({ force });
+        setUpdateResult(res);
+        if (Capacitor.isNativePlatform() && res.otaAvailable && res.remote && otaState.phase === 'idle') {
+          void stageOtaUpdate(res.remote, false);
+        }
+      } finally {
+        setUpdateChecking(false);
+      }
+    },
+    [otaState.phase, stageOtaUpdate]
+  );
+
+  const handleDownloadAndApplyOta = useCallback(
+    (applyNow: boolean) => {
+      const remote = updateResult?.remote;
+      if (!remote) return;
+      void stageOtaUpdate(remote, applyNow);
+    },
+    [stageOtaUpdate, updateResult]
+  );
+
+  const handleRestartToApplyOta = useCallback(() => {
+    setOtaState((prev) => ({ ...prev, phase: 'applying' }));
+    void applyStagedOtaUpdate();
   }, []);
 
   const handleOpenUpdates = useCallback(() => {
@@ -1157,11 +1245,17 @@ export default function App() {
         />
       )}
 
-      {/* IN-APP APK UPDATE CHECK MODAL */}
+      {/* IN-APP OTA & APK UPDATE CHECK MODAL */}
       {updateOpen && (
         <UpdateModal
           result={updateResult}
           checking={updateChecking}
+          otaState={otaState}
+          effectiveVersion={effectiveVersionInfo.version}
+          effectiveBuild={effectiveVersionInfo.build}
+          isOtaBundle={effectiveVersionInfo.isOtaBundle}
+          onDownloadAndApplyOta={handleDownloadAndApplyOta}
+          onRestartToApplyOta={handleRestartToApplyOta}
           onCheckAgain={() => void handleCheckUpdates(true)}
           onClose={() => setUpdateOpen(false)}
         />

@@ -121,7 +121,7 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
-      - name: Prepare public APK and release metadata
+      - name: Prepare public APK, OTA web bundle, and release metadata
         if: github.event_name != 'pull_request'
         env:
           RELEASE_BUILT: ${{ steps.release.outputs.built }}
@@ -135,13 +135,20 @@ jobs:
           else
             cp android/app/build/outputs/apk/debug/app-debug.apk release-out/CrestlineClimb.apk
           fi
+          (cd dist && zip -qr ../release-out/crestline-web-bundle.zip .)
           node -e '
             const fs = require("fs");
+            const crypto = require("crypto");
+            const bundleBuf = fs.readFileSync("release-out/crestline-web-bundle.zip");
+            const bundleChecksum = crypto.createHash("sha256").update(bundleBuf).digest("hex");
             const payload = {
               version: process.env.APP_VERSION,
               build: Number(process.env.APP_BUILD),
               notes: process.env.COMMIT_MSG || "Bug fixes and new gameplay features.",
-              releasedAt: new Date().toISOString()
+              releasedAt: new Date().toISOString(),
+              bundleUrl: "https://github.com/aicloude64-arch/HILL/releases/download/latest/crestline-web-bundle.zip",
+              bundleChecksum,
+              bundleSizeBytes: bundleBuf.length
             };
             fs.writeFileSync("release-out/version.json", JSON.stringify(payload, null, 2));
             const body = [
@@ -149,7 +156,7 @@ jobs:
               "",
               payload.notes ? `**What\x27s New:** ${payload.notes}` : "",
               "",
-              "Download **CrestlineClimb.apk** below and install it on your Android device.",
+              "Installed OTA-ready APKs download the lightweight web bundle automatically. New users can download **CrestlineClimb.apk** below.",
               "",
               `<!-- crestline-release:${JSON.stringify(payload)} -->`
             ].filter((line, i, arr) => !(line === "" && arr[i - 1] === "")).join("\n");
@@ -165,6 +172,7 @@ jobs:
           body_path: release-out/release-body.md
           files: |
             release-out/CrestlineClimb.apk
+            release-out/crestline-web-bundle.zip
             release-out/version.json
           prerelease: false
           make_latest: 'true'
