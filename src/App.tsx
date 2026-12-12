@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, SystemBars } from '@capacitor/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Download,
@@ -274,6 +274,18 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
+    const hideNativeBars = () => {
+      if (Capacitor.isNativePlatform()) {
+        void SystemBars.hide().catch(() => {});
+      }
+    };
+    hideNativeBars();
+    window.addEventListener('focus', hideNativeBars);
+    const onVisChange = () => {
+      if (!document.hidden) hideNativeBars();
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+
     void markNativeAppReady();
     void getEffectiveAppVersionInfo().then((info) => {
       if (!cancelled) setEffectiveVersionInfo(info);
@@ -293,6 +305,8 @@ export default function App() {
       });
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', hideNativeBars);
+      document.removeEventListener('visibilitychange', onVisChange);
     };
   }, [stageOtaUpdate]);
 
@@ -1124,11 +1138,14 @@ export default function App() {
           summary={runSummary}
           stageId={save.selectedStage}
           vehicleId={save.selectedVehicle}
+          driverName={save.driverName}
           isTouchDevice={isTouchDevice}
           readyQuestsCount={readyQuestsCount}
           completedQuests={runCompletedQuests}
           readyTrophiesCount={readyTrophiesCount}
           unlockedTrophies={runUnlockedTrophies}
+          relayEndpointAvailable={relayStatus.relayEndpointAvailable}
+          channelUrl={relayStatus.channelUrl}
           onResume={handleResume}
           onRestart={handleStartRun}
           onOpenGarage={() => setGarageOpen(true)}

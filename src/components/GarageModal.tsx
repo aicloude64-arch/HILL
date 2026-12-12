@@ -122,7 +122,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
       aria-modal="true"
       aria-label="Garage and stages"
     >
-      <div className="flex max-h-[96dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between gap-2 sm:gap-3 border-b border-slate-800 px-3.5 py-2 sm:px-6 sm:py-3 short:py-1.5">
           <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">

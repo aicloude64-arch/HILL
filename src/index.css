@@ -9,6 +9,15 @@
   --safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
 }
 
+@media (max-height: 460px) {
+  :root {
+    --safe-top: max(10px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --safe-right: max(12px, env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+    --safe-bottom: max(8px, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+    --safe-left: max(12px, env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  }
+}
+
 @theme {
   --font-display: "Barlow Condensed", system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;

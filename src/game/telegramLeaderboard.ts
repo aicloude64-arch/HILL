@@ -63,7 +63,7 @@ function getApiBaseUrl(): string | null {
       return null;
     }
   }
-  // Native Capacitor APK runs on capacitor://localhost; require VITE_SCORE_API_URL for server relay
+  // Native Capacitor APK runs on capacitor://localhost; require VITE_SCORE_API_URL for live bot relay
   if (Capacitor.isNativePlatform()) {
     return null;
   }
@@ -80,6 +80,35 @@ export function getPublicChannelUrl(serverUrl?: string | null): string {
     sanitizeTelegramChannelUrl(import.meta.env.VITE_TELEGRAM_CHANNEL_URL) ||
     DEFAULT_PUBLIC_CHANNEL_URL
   );
+}
+
+export function formatScoreShareText(
+  payload: ScoreSubmissionPayload,
+  channelUrl?: string | null
+): string {
+  const driverName = sanitizeDriverName(payload.driverName, 'Trail Driver');
+  const distance = Math.max(0, Math.floor(payload.distance));
+  const stageName = STAGES[payload.stageId]?.name ?? payload.stageId;
+  const vehicleName = VEHICLES[payload.vehicleId]?.name ?? payload.vehicleId;
+  const targetChannel = getPublicChannelUrl(channelUrl);
+  return [
+    `Crestline Climb — ${distance.toLocaleString()}m`,
+    `Driver: ${driverName}`,
+    `Stage: ${stageName} | Vehicle: ${vehicleName}`,
+    payload.flips > 0 ? `Stunts: ${payload.flips} Flips (${payload.maxCombo}x Combo)` : null,
+    `Channel: ${targetChannel}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function buildTelegramShareUrl(
+  payload: ScoreSubmissionPayload,
+  channelUrl?: string | null
+): string {
+  const targetChannel = getPublicChannelUrl(channelUrl);
+  const text = formatScoreShareText(payload, targetChannel);
+  return `https://t.me/share/url?url=${encodeURIComponent(targetChannel)}&text=${encodeURIComponent(text)}`;
 }
 
 export async function fetchTelegramRelayStatus(): Promise<TelegramRelayStatus> {
@@ -122,21 +151,25 @@ export async function fetchTelegramRelayStatus(): Promise<TelegramRelayStatus> {
   }
 }
 
+export async function copyScoreSummary(
+  payload: ScoreSubmissionPayload,
+  channelUrl?: string | null
+): Promise<boolean> {
+  const summaryText = formatScoreShareText(payload, channelUrl);
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(summaryText);
+      return true;
+    }
+  } catch {
+    // Ignore clipboard rejection in restricted webviews
+  }
+  return false;
+}
+
 export async function shareScoreCard(payload: ScoreSubmissionPayload): Promise<ScoreSubmissionResult> {
-  const driverName = sanitizeDriverName(payload.driverName, 'Trail Driver');
   const distance = Math.max(0, Math.floor(payload.distance));
-  const stageName = STAGES[payload.stageId]?.name ?? payload.stageId;
-  const vehicleName = VEHICLES[payload.vehicleId]?.name ?? payload.vehicleId;
-  const channelUrl = getPublicChannelUrl(null);
-  const summaryText = [
-    `Crestline Climb — ${distance.toLocaleString()}m`,
-    `Driver: ${driverName}`,
-    `Stage: ${stageName} | Vehicle: ${vehicleName}`,
-    payload.flips > 0 ? `Stunts: ${payload.flips} Flips (${payload.maxCombo}x Combo)` : null,
-    `Channel: ${channelUrl}`,
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const summaryText = formatScoreShareText(payload);
 
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
@@ -146,9 +179,8 @@ export async function shareScoreCard(payload: ScoreSubmissionPayload): Promise<S
       });
       return { ok: true, message: 'Score card shared!' };
     }
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(summaryText);
-      return { ok: true, message: 'Score summary copied to clipboard!' };
+    if (await copyScoreSummary(payload)) {
+      return { ok: true, message: 'Score copied! Paste in Telegram or any chat.' };
     }
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
@@ -159,7 +191,7 @@ export async function shareScoreCard(payload: ScoreSubmissionPayload): Promise<S
   return {
     ok: false,
     reason: 'not_configured',
-    message: 'Open the Telegram channel button above to view community runs.',
+    message: 'Tap Share to Telegram above to send your score.',
   };
 }
 
@@ -179,7 +211,7 @@ export async function submitScoreToTelegram(
     return {
       ok: false,
       reason: 'not_configured',
-      message: 'Saved locally — tap Open Telegram Channel or Share Score.',
+      message: 'Live bot relay not set for APK — use Share via Telegram.',
     };
   }
 

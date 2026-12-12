@@ -127,7 +127,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
       aria-modal="true"
       aria-label="Audio and drive settings"
     >
-      <div className="flex max-h-[96dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 px-4 py-1.5 sm:px-5 sm:py-2.5 short:py-1.5">
           <div className="flex items-baseline gap-2.5 min-w-0">

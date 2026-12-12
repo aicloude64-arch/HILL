@@ -1,19 +1,33 @@
 import React from 'react';
 import { Send, SlidersHorizontal, Trophy } from 'lucide-react';
 import { STAGES, VEHICLES } from '../game/catalog';
-import { ScoreSubmissionResult } from '../game/telegramLeaderboard';
-import { AchievementSpec, DailyQuestSpec, GameState, RunSummary, StageId, VehicleId } from '../game/types';
+import {
+  buildTelegramShareUrl,
+  copyScoreSummary,
+  ScoreSubmissionResult,
+} from '../game/telegramLeaderboard';
+import {
+  AchievementSpec,
+  DailyQuestSpec,
+  GameState,
+  RunSummary,
+  StageId,
+  VehicleId,
+} from '../game/types';
 
 interface EndModalProps {
   mode: Extract<GameState, 'PAUSED' | 'GAME_OVER'>;
   summary: RunSummary | null;
   stageId: StageId;
   vehicleId: VehicleId;
+  driverName: string;
   isTouchDevice: boolean;
   readyQuestsCount: number;
   completedQuests: DailyQuestSpec[];
   readyTrophiesCount: number;
   unlockedTrophies: AchievementSpec[];
+  relayEndpointAvailable: boolean;
+  channelUrl: string | null;
   onResume: () => void;
   onRestart: () => void;
   onOpenGarage: () => void;
@@ -32,11 +46,14 @@ export const EndModal: React.FC<EndModalProps> = ({
   summary,
   stageId,
   vehicleId,
+  driverName,
   isTouchDevice,
   readyQuestsCount,
   completedQuests,
   readyTrophiesCount,
   unlockedTrophies,
+  relayEndpointAvailable,
+  channelUrl,
   onResume,
   onRestart,
   onOpenGarage,
@@ -50,6 +67,18 @@ export const EndModal: React.FC<EndModalProps> = ({
   onBackToTitle,
 }) => {
   const isGameOver = mode === 'GAME_OVER' && summary !== null;
+  const sharePayload = summary
+    ? {
+        driverName,
+        stageId: summary.stageId,
+        vehicleId: summary.vehicleId,
+        distance: summary.distance,
+        flips: summary.flips,
+        maxCombo: summary.maxCombo,
+        isNewRecord: summary.isNewRecord,
+      }
+    : null;
+  const telegramShareUrl = sharePayload ? buildTelegramShareUrl(sharePayload, channelUrl) : '#';
 
   return (
     <div
@@ -65,7 +94,7 @@ export const EndModal: React.FC<EndModalProps> = ({
       aria-label={isGameOver ? 'Run summary' : 'Game paused'}
     >
       <div
-        className={`w-full max-h-[95dvh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-3.5 sm:p-5 short:p-3 text-slate-100 shadow-2xl ${
+        className={`w-full max-h-[92dvh] overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-3.5 sm:p-5 short:p-3 text-slate-100 shadow-2xl ${
           isGameOver ? 'max-w-xl' : 'max-w-md'
         }`}
       >
@@ -163,25 +192,40 @@ export const EndModal: React.FC<EndModalProps> = ({
                 </button>
               )}
               {summary.distance >= 10 && (
-                <button
-                  type="button"
-                  disabled={postingScore || Boolean(scorePostResult?.ok)}
-                  onClick={onPostRunScore}
-                  className={`flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
-                    scorePostResult?.ok
-                      ? 'border-emerald-500/60 bg-emerald-950/50 text-emerald-200'
-                      : 'border-sky-500/50 bg-sky-950/50 text-sky-200 hover:bg-sky-900/60 disabled:opacity-60'
-                  }`}
-                >
-                  <Send className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-                  <span>
-                    {postingScore
-                      ? 'Posting to Channel...'
-                      : scorePostResult?.ok
-                      ? 'Posted to Channel!'
-                      : 'Post Score to Channel'}
-                  </span>
-                </button>
+                relayEndpointAvailable ? (
+                  <button
+                    type="button"
+                    disabled={postingScore || Boolean(scorePostResult?.ok)}
+                    onClick={onPostRunScore}
+                    className={`flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                      scorePostResult?.ok
+                        ? 'border-emerald-500/60 bg-emerald-950/50 text-emerald-200'
+                        : 'border-sky-500/50 bg-sky-950/50 text-sky-200 hover:bg-sky-900/60 disabled:opacity-60'
+                    }`}
+                  >
+                    <Send className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                    <span>
+                      {postingScore
+                        ? 'Posting to Channel...'
+                        : scorePostResult?.ok
+                        ? 'Posted to Channel!'
+                        : 'Post Score to Channel'}
+                    </span>
+                  </button>
+                ) : (
+                  <a
+                    href={telegramShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      if (sharePayload) void copyScoreSummary(sharePayload, channelUrl);
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-500/50 bg-sky-950/50 px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-sky-200 transition-colors hover:bg-sky-900/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                  >
+                    <Send className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                    <span>Share via Telegram</span>
+                  </a>
+                )
               )}
               {scorePostResult && !scorePostResult.ok && (
                 <p className="text-center text-[11px] font-medium text-amber-300">
