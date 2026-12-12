@@ -108,7 +108,7 @@ export function isValidVehicleId(v: unknown): v is VehicleId {
 
 export function createDefaultSave(): SaveData {
   return {
-    coins: 200,
+    coins: 50,
     freeParts: 0,
     selectedStage: 'countryside',
     selectedVehicle: 'jeep',

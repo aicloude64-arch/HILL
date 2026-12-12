@@ -29,7 +29,7 @@
 2. **Two New Biomes & Dynamic Trail Obstacles:** Conquer monsoon-drenched **Muddy Jungle** and magma-lit **Volcanic Ridge**, featuring **Deep Mud Pools** (slow drag & mud splashes), **Spring Launch Ramps**, and **flexing Log Bridges**.
 3. **Two Heavy Vehicles & Trail Power-Ups:** Unlock the colossal-tired **Titan Monster** and armored crawler **Tundra Tank**, and grab rotating **Coin Magnet**, **Roll-Cage Shield** (saving you once from an upside-down crash!), and **Nitro Canister** boosters spaced cleanly every **300m**.
 4. **Day–Night Cycle & Working Headlights:** Every terrestrial stage transitions smoothly through **Day**, **Golden Sunset**, **Night**, and **Dawn** as you climb farther, automatically firing bright conical **Headlight Beams** across the terrain after dusk.
-5. **Stunt Combos, Haptics & Synth Music:** Chain airtime, wheelies, and flips into a `2x`–`4x` **Stunt Combo Multiplier**, feel optional mobile **Vibration Haptics**, and drive to a procedural **Synth Groove** soundtrack with independent volume control.
+5. **Stunt Combos, Haptics & Synth Music:** Chain airtime, wheelies, and flips into a `2x`–`3x` **Stunt Combo Multiplier**, feel optional mobile **Vibration Haptics**, and drive to a procedural **Synth Groove** soundtrack with independent volume control (with balanced hard coin progression across track pickups, stunts, upgrades, and stages).
 
 ---
 
@@ -52,7 +52,7 @@ Play smoothly with **multi-touch pedals** on phones/tablets or **keyboard (`D`/`
 - **LIFT (`Space` / `W` / Beside Gas):** Tap to trigger a hydraulic suspension jump over jagged crests, mud pools, or bad landings (recharges automatically).
 - **NITRO (`Shift` / `N` / Beside Brake):** Tap or hold to fire an afterburner surge with a live cooldown gauge for extra climbing torque and jump speed. Collect glowing blue **Nitro Canisters** on the trail to top up your charge.
 - **BRAKE (`A` / `Left Arrow` / Bottom Left):** Hold to slow down or reverse on steep drops. While airborne, holding **BRAKE** levels the nose down/forward for **Frontflips** and clean landings.
-- **Top HUD:** Track **FUEL %**, **Distance & Stage Best**, **Coins**, **Stunt Combo Multiplier (`2x`–`4x`)**, active **Time of Day**, **Ghost Delta**, **Magnet / Shield / Mud** status badges, and speed.
+- **Top HUD:** Track **FUEL %**, **Distance & Stage Best**, **Coins**, **Stunt Combo Multiplier (`2x`–`3x`)**, active **Time of Day**, **Ghost Delta**, **Magnet / Shield / Mud** status badges, and speed.
 
 ---
 

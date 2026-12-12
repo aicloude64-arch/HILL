@@ -103,16 +103,16 @@ export class HillClimbEngine {
   private totalAirDistance = 0;
   private wheeliesCount = 0;
   private fuelCansCount = 0;
-  private nextMilestone = 100;
+  private nextMilestone = 200;
 
   // Stunt & Combo Multiplier tracking
   private airTime = 0;
   private airAngleAccum = 0;
   private wheelieTime = 0;
   private wheelieTickTimer = 0;
-  private comboStep = 0; // 0 => x1, 1 => x2, 2 => x3, 3 => x4
+  private comboStep = 0; // 0 => x1, 1 => x2, 2 => x3
   private comboTimer = 0;
-  private readonly comboDuration = 5.5;
+  private readonly comboDuration = 4.2;
   private maxComboReached = 1;
 
   // Power-ups & Obstacles
@@ -380,7 +380,7 @@ export class HillClimbEngine {
     this.totalAirDistance = 0;
     this.wheeliesCount = 0;
     this.fuelCansCount = 0;
-    this.nextMilestone = 100;
+    this.nextMilestone = 200;
 
     this.airTime = 0;
     this.airAngleAccum = 0;
@@ -466,7 +466,7 @@ export class HillClimbEngine {
   }
 
   private bumpCombo(): number {
-    this.comboStep = Math.min(3, this.comboStep + 1);
+    this.comboStep = Math.min(2, this.comboStep + 1);
     this.comboTimer = this.comboDuration;
     const mult = this.comboStep + 1;
     if (mult > this.maxComboReached) {
@@ -1010,7 +1010,7 @@ export class HillClimbEngine {
 
     if (!isDemo) {
       if (this.maxDistance >= this.nextMilestone) {
-        const bonus = Math.round(25 + (this.nextMilestone / 100) * 15);
+        const bonus = Math.round(20 + (this.nextMilestone / 200) * 10);
         this.milestoneCoins += bonus;
         this.particles.addCallout(
           `${this.nextMilestone}m REACHED!`,
@@ -1020,8 +1020,10 @@ export class HillClimbEngine {
           `+${bonus} COINS`
         );
         this.sound.playStunt();
-        this.nextMilestone += 100;
+        this.nextMilestone += 200;
       }
+
+      const moonStuntFactor = this.stage.id === 'moon' ? 0.6 : 1;
 
       // Stunt tracking with Combo Multiplier
       if (bothAir) {
@@ -1039,7 +1041,10 @@ export class HillClimbEngine {
           if (completedFlips > 0) {
             const isBackflip = this.airAngleAccum > 0;
             const mult = this.bumpCombo();
-            const flipBonus = completedFlips * 50 * mult;
+            const flipBonus = Math.max(
+              15,
+              Math.round(completedFlips * 25 * mult * moonStuntFactor)
+            );
             this.stuntCoins += flipBonus;
             this.flipsCount += completedFlips;
             if (isBackflip) {
@@ -1056,9 +1061,12 @@ export class HillClimbEngine {
             const label = mult > 1 ? `${baseLabel} x${mult}` : baseLabel;
             this.particles.addCallout(label, this.x, this.y + 2.6, '#FACC15', `+${flipBonus} COINS`);
             this.particles.emitBurst(this.x, this.y, 12, '#FACC15', 2, 6, 0.06, 0.12, 0.4);
-          } else if (this.airTime >= 1.15) {
+          } else if (this.airTime >= 1.2) {
             const mult = this.bumpCombo();
-            const airBonus = Math.round(this.airTime * 20) * mult;
+            const airBonus = Math.max(
+              8,
+              Math.round(this.airTime * 10 * mult * moonStuntFactor)
+            );
             this.stuntCoins += airBonus;
             this.sound.playStunt();
             const label =
@@ -1078,11 +1086,11 @@ export class HillClimbEngine {
       if (this.wheels[0].contact && !this.wheels[1].contact && this.vx > 2.4 && Math.sin(this.angle) > 0.18) {
         this.wheelieTime += dt;
         this.wheelieTickTimer += dt;
-        if (this.wheelieTime >= 0.65 && this.wheelieTickTimer >= 0.5) {
+        if (this.wheelieTime >= 0.75 && this.wheelieTickTimer >= 0.75) {
           this.wheelieTickTimer = 0;
           const mult = this.getActiveComboMultiplier();
-          this.comboTimer = Math.max(this.comboTimer, 3.2);
-          const pts = 10 * mult;
+          this.comboTimer = Math.max(this.comboTimer, 2.8);
+          const pts = Math.max(3, Math.round(5 * mult * moonStuntFactor));
           this.stuntCoins += pts;
           this.wheeliesCount += 1;
           this.particles.addCallout(

@@ -14,7 +14,7 @@ export const ACHIEVEMENT_CATALOG: AchievementSpec[] = [
     description: 'Climb 500m total distance across runs',
     target: 500,
     unit: 'm',
-    rewardCoins: 150,
+    rewardCoins: 75,
     rewardFreeParts: 0,
   },
   {
@@ -25,7 +25,7 @@ export const ACHIEVEMENT_CATALOG: AchievementSpec[] = [
     description: 'Climb 2,000m total distance across runs',
     target: 2000,
     unit: 'm',
-    rewardCoins: 350,
+    rewardCoins: 175,
     rewardFreeParts: 0,
   },
   {
@@ -36,7 +36,7 @@ export const ACHIEVEMENT_CATALOG: AchievementSpec[] = [
     description: 'Climb 5,000m total distance across runs',
     target: 5000,
     unit: 'm',
-    rewardCoins: 750,
+    rewardCoins: 375,
     rewardFreeParts: 1,
   },
 
@@ -49,7 +49,7 @@ export const ACHIEVEMENT_CATALOG: AchievementSpec[] = [
     description: 'Land 5 clean flips across runs',
     target: 5,
     unit: '',
-    rewardCoins: 160,
+    rewardCoins: 80,
     rewardFreeParts: 0,
   },
   {
@@ -60,7 +60,7 @@ export const ACHIEVEMENT_CATALOG: AchievementSpec[] = [
     description: 'Land 20 clean flips across runs',
     target: 20,
     unit: '',
-    rewardCoins: 380,
+    rewardCoins: 190,
     rewardFreeParts: 0,
   },
   {
@@ -71,7 +71,7 @@ export const ACHIEVEMENT_CATALOG: AchievementSpec[] = [
     description: 'Land 50 clean flips across runs',
     target: 50,
     unit: '',
-    rewardCoins: 800,
+    rewardCoins: 400,
     rewardFreeParts: 1,
   },
 
@@ -84,7 +84,7 @@ export const ACHIEVEMENT_CATALOG: AchievementSpec[] = [
     description: 'Install 3 vehicle upgrades in the Garage',
     target: 3,
     unit: '',
-    rewardCoins: 140,
+    rewardCoins: 75,
     rewardFreeParts: 0,
   },
   {
@@ -95,7 +95,7 @@ export const ACHIEVEMENT_CATALOG: AchievementSpec[] = [
     description: 'Install 10 vehicle upgrades in the Garage',
     target: 10,
     unit: '',
-    rewardCoins: 360,
+    rewardCoins: 180,
     rewardFreeParts: 0,
   },
   {
@@ -106,7 +106,7 @@ export const ACHIEVEMENT_CATALOG: AchievementSpec[] = [
     description: 'Install 20 vehicle upgrades across your fleet',
     target: 20,
     unit: '',
-    rewardCoins: 700,
+    rewardCoins: 350,
     rewardFreeParts: 1,
   },
 ];

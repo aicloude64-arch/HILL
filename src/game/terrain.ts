@@ -349,15 +349,17 @@ export class TerrainSystem {
       });
     }
 
-    // Spawn 1-2 coin arcs per chunk
-    const arcCount = chunkIndex === 0 ? 1 : 2;
+    // Spawn 1-2 balanced coin arcs per chunk
+    const arcCount =
+      chunkIndex === 0 ? 1 : hash1D(chunkIndex * 31 + this.seed) > 0.45 ? 2 : 1;
     for (let a = 0; a < arcCount; a++) {
       const baseOffset =
         chunkIndex === 0 ? 22 : 6 + a * 18 + hash1D(chunkIndex * 41 + a * 17 + this.seed) * 6;
       const startX = chunkStart + baseOffset;
-      const count = 4 + Math.floor(hash1D(chunkIndex * 73 + a * 11) * 3);
-      const isJumpArc = hash1D(chunkIndex * 97 + a * 23 + this.seed) > 0.55;
-      const coinVal = chunkIndex > 12 ? 25 : chunkIndex > 5 ? 10 : 5;
+      const count = 3 + Math.floor(hash1D(chunkIndex * 73 + a * 11) * 3);
+      const isJumpArc = hash1D(chunkIndex * 97 + a * 23 + this.seed) > 0.5;
+      const coinVal =
+        chunkIndex > 33 ? 25 : chunkIndex > 17 ? 10 : chunkIndex > 7 ? 5 : 1;
 
       for (let i = 0; i < count; i++) {
         const cx = startX + i * 2.1;
