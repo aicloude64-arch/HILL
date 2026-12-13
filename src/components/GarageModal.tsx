@@ -41,10 +41,15 @@ const UPGRADE_KEYS: UpgradeKey[] = ['engine', 'suspension', 'tires', 'fuel'];
 
 const SHORT_VEHICLE_LABEL: Record<VehicleId, string> = {
   jeep: 'Jeep',
+  cycle: 'Cycle',
   moto: 'Moto',
+  thar: 'Thar',
   buggy: 'Buggy',
+  bus: 'Bus',
   monster: 'Monster',
+  bugatti: 'Bugatti',
   tank: 'Tank',
+  f1: 'F1',
 };
 
 const DecalPatternIcon: React.FC<{ decal: VehicleDecalId; color: string; accent: string }> = ({
@@ -230,8 +235,8 @@ export const GarageModal: React.FC<GarageModalProps> = ({
         <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 sm:px-6 sm:py-4 short:py-2.5">
           {tab === 'vehicles' ? (
             <div className="space-y-4 sm:space-y-5">
-              {/* 5-Vehicle Selector Grid */}
-              <div className="grid grid-cols-1 gap-2.5 min-[500px]:grid-cols-2 min-[740px]:grid-cols-3">
+              {/* 10-Vehicle Selector Grid */}
+              <div className="grid grid-cols-2 gap-2 sm:gap-2.5 min-[740px]:grid-cols-3 min-[960px]:grid-cols-5">
                 {VEHICLE_ORDER.map((vid) => {
                   const spec = VEHICLES[vid];
                   const unlocked = save.unlockedVehicles.includes(vid);
@@ -392,8 +397,8 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                   <div className="mt-1 h-1.5 w-36 rounded-full bg-slate-800/90" aria-hidden="true" />
                 </div>
 
-                {/* Quick unlocked vehicle switcher (wraps nicely for 5 vehicles) */}
-                <div className="flex flex-wrap items-center gap-1.5">
+                {/* Quick unlocked vehicle switcher (clean 2/5-col grid for 10 vehicles) */}
+                <div className="grid grid-cols-2 min-[420px]:grid-cols-5 min-[620px]:grid-cols-2 min-[820px]:grid-cols-5 gap-1.5">
                   {VEHICLE_ORDER.map((vid) => {
                     const unlocked = save.unlockedVehicles.includes(vid);
                     const selected = save.selectedVehicle === vid;
@@ -403,7 +408,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                         type="button"
                         disabled={!unlocked}
                         onClick={() => onSelectVehicle(vid)}
-                        className={`flex flex-1 min-w-[68px] items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                        className={`flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-1.5 py-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                           selected
                             ? 'border-amber-400 bg-slate-800 text-white'
                             : unlocked
@@ -412,7 +417,7 @@ export const GarageModal: React.FC<GarageModalProps> = ({
                         }`}
                       >
                         {!unlocked && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                        <span>{SHORT_VEHICLE_LABEL[vid]}</span>
+                        <span className="truncate">{SHORT_VEHICLE_LABEL[vid]}</span>
                       </button>
                     );
                   })}

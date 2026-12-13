@@ -4,7 +4,17 @@ export type StageId = 'countryside' | 'canyon' | 'arctic' | 'moon' | 'jungle' | 
 
 export type WeatherKind = 'breeze' | 'dust' | 'snow' | 'cosmic' | 'rain' | 'embers';
 
-export type VehicleId = 'jeep' | 'moto' | 'buggy' | 'monster' | 'tank';
+export type VehicleId =
+  | 'jeep'
+  | 'cycle'
+  | 'moto'
+  | 'thar'
+  | 'buggy'
+  | 'bus'
+  | 'monster'
+  | 'bugatti'
+  | 'tank'
+  | 'f1';
 
 export type VehicleDecalId = 'none' | 'stripe' | 'flames' | 'lightning' | 'checkered' | 'camo';
 

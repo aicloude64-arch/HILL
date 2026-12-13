@@ -24,16 +24,16 @@
       "sha256": "bac83c0898af3e01cfc7c89901ad977e15253e7cf52db8cc1ce4b9edc892add3",
       "size": 253904
     },
-    "assets/index-CnhLcJfS.js": {
-      "sha256": "1f01f10bee5dc0cb551272498bdc09348571faffd8137615920a10226f438fbc",
-      "size": 743056
+    "assets/index-9FXi-_mg.js": {
+      "sha256": "fa791a8e6f8acd6f97b7e6ed07f59504017dd73bd1e8b54916fafa0a03e397d7",
+      "size": 777902
     },
-    "assets/index-DlFhDZ4m.css": {
-      "sha256": "a115f218769ea4ceb8d46c0b6390b7e771e08f218357fb9dc38602287e7c0ad8",
-      "size": 52555
+    "assets/index-C2YNReSU.css": {
+      "sha256": "88793276267afa938fddc29ab17080739830846a088d23d6e3b4f1a429dd7a05",
+      "size": 52985
     },
-    "assets/web-DMxEUj4k.js": {
-      "sha256": "deaa135b6ab19c4335aca6cc26995aef21c4ac727e4ee116502b06809c1d0dfe",
+    "assets/web-GXCQE7Bq.js": {
+      "sha256": "3851cf16eb5a853e724ed2b38f162411bae28b82469effd642428157bc63b09a",
       "size": 5085
     },
     "assets/workbox-window.prod.es5-Bd17z0YL.js": {
@@ -53,7 +53,7 @@
       "size": 4085
     },
     "index.html": {
-      "sha256": "fec651538905314d3af4cad9889ff102db41896827dacc6227123357569dd289",
+      "sha256": "0706790366b1545a3bea732a06a4f439c92c3d82f419ff3bc10177114e114940",
       "size": 1997
     },
     "manifest.webmanifest": {
@@ -77,7 +77,7 @@
       "size": 513378
     },
     "sw.js": {
-      "sha256": "b8cfda9593ca06c9b8211242b7a2758793f5cf2314fd0521b0a0ab8670f787e5",
+      "sha256": "787c23b2ed372d236b89bf62e7ac3bb9143c593efd13589ba77ed85dc89f295f",
       "size": 4759
     },
     "workbox-afac4cd2.js": {

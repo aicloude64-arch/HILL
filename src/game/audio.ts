@@ -1,4 +1,17 @@
-import { AudioSettings } from './types';
+import { AudioSettings, VehicleId } from './types';
+
+const ENGINE_PROFILE: Record<VehicleId, { pitch: number; filter: number; vol: number }> = {
+  jeep: { pitch: 1.0, filter: 1.0, vol: 1.0 },
+  cycle: { pitch: 1.15, filter: 0.6, vol: 0.32 },
+  moto: { pitch: 1.34, filter: 1.18, vol: 0.95 },
+  thar: { pitch: 0.94, filter: 0.94, vol: 1.02 },
+  buggy: { pitch: 1.22, filter: 1.15, vol: 0.98 },
+  bus: { pitch: 0.72, filter: 0.75, vol: 0.95 },
+  monster: { pitch: 0.82, filter: 0.88, vol: 1.08 },
+  bugatti: { pitch: 1.48, filter: 1.42, vol: 0.98 },
+  tank: { pitch: 0.64, filter: 0.68, vol: 1.05 },
+  f1: { pitch: 2.05, filter: 1.85, vol: 0.92 },
+};
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -14,10 +27,19 @@ export class SoundEngine {
     coinVolume: 0.85,
     musicVolume: 0.55,
   };
+  private vehicleId: VehicleId = 'jeep';
   private engineRunning = false;
   private lastCoinTime = 0;
   private lastSqueakTime = 0;
   private coinStreak = 0;
+
+  public setVehicleProfile(vehicleId: VehicleId): void {
+    this.vehicleId = vehicleId;
+    if (this.engineOsc && this.engineSubOsc) {
+      this.engineOsc.type = vehicleId === 'cycle' ? 'triangle' : 'sawtooth';
+      this.engineSubOsc.type = vehicleId === 'f1' ? 'sawtooth' : 'triangle';
+    }
+  }
 
   // Procedural Synth Music Sequencer
   private musicTimerId: number | null = null;
@@ -209,15 +231,15 @@ export class SoundEngine {
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
 
-    osc.type = 'sawtooth';
-    osc.frequency.value = 54;
+    osc.type = this.vehicleId === 'cycle' ? 'triangle' : 'sawtooth';
+    osc.frequency.value = 54 * ENGINE_PROFILE[this.vehicleId].pitch;
 
-    subOsc.type = 'triangle';
-    subOsc.frequency.value = 27;
+    subOsc.type = this.vehicleId === 'f1' ? 'sawtooth' : 'triangle';
+    subOsc.frequency.value = 27 * ENGINE_PROFILE[this.vehicleId].pitch;
 
     filter.type = 'lowpass';
-    filter.frequency.value = 210;
-    filter.Q.value = 2.4;
+    filter.frequency.value = 210 * ENGINE_PROFILE[this.vehicleId].filter;
+    filter.Q.value = this.vehicleId === 'f1' ? 3.2 : 2.4;
 
     gain.gain.value = 0.001;
 
@@ -255,13 +277,17 @@ export class SoundEngine {
       return;
     }
 
+    const profile = ENGINE_PROFILE[this.vehicleId];
     const clampedRpm = Math.max(0, Math.min(1.4, rpmRatio));
     const nitroPitch = nitroActive ? 34 : 0;
     const nitroFilter = nitroActive ? 320 : 0;
     const nitroVol = nitroActive ? 0.035 : 0;
-    const baseFreq = 46 + clampedRpm * 86 + (throttleHeld ? 14 : 0) + nitroPitch;
-    const filterFreq = 180 + clampedRpm * 420 + (throttleHeld ? 160 : 0) + nitroFilter;
-    const vol = (0.055 + clampedRpm * 0.055 + (throttleHeld ? 0.03 : 0) + nitroVol) * this.settings.engineVolume;
+    const baseFreq = (46 + clampedRpm * 86 + (throttleHeld ? 14 : 0) + nitroPitch) * profile.pitch;
+    const filterFreq = (180 + clampedRpm * 420 + (throttleHeld ? 160 : 0) + nitroFilter) * profile.filter;
+    const vol =
+      (0.055 + clampedRpm * 0.055 + (throttleHeld ? 0.03 : 0) + nitroVol) *
+      this.settings.engineVolume *
+      profile.vol;
 
     this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.05);
     this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.05);

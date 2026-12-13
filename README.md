@@ -1,6 +1,6 @@
 # Crestline Climb (v1.2.0) — 2D Off-Road Hill Climbing Game (Web, Desktop, iOS & Android APK)
 
-**Crestline Climb** is a cross-platform 2D physics off-road hill-climbing racing game built as an installable **Progressive Web App (PWA)** and **Android APK**. Playable with **multi-touch pedals**, **keyboard**, or **mouse** across **Android, iPhone/iPad, Windows, Mac, Linux, and Chromebooks**—featuring **5 physics vehicles**, **6 dynamic biomes**, **Day–Night headlights**, **Ghost Replay racing**, a **Public Telegram Score Channel feed**, **Mud/Spring/Log obstacles**, **Shield & Magnet power-ups**, **Stunt Combos**, **custom Paint & Decals**, **Synth Soundtrack + Haptics**, and full **offline support**.
+**Crestline Climb** is a cross-platform 2D physics off-road hill-climbing racing game built as an installable **Progressive Web App (PWA)** and **Android APK**. Playable with **multi-touch pedals**, **keyboard**, or **mouse** across **Android, iPhone/iPad, Windows, Mac, Linux, and Chromebooks**—featuring **10 physics vehicles**, **6 dynamic biomes**, **Day–Night headlights**, **Ghost Replay racing**, a **Public Telegram Score Channel feed**, **Mud/Spring/Log obstacles**, **Shield & Magnet power-ups**, **Stunt Combos**, **custom Paint & Decals**, **Synth Soundtrack + Haptics**, and full **offline support**.
 
 ---
 
@@ -27,9 +27,9 @@
 
 1. **Public Telegram Score Channel & Ghost Racer:** Set your custom **Driver Name**, save progress locally offline with zero account login required, race a live translucent **Ghost Replay** of your personal record, and post new stage bests directly to a shared **Public Telegram Channel** where every player can see each other's scores.
 2. **Two New Biomes & Dynamic Trail Obstacles:** Conquer monsoon-drenched **Muddy Jungle** and magma-lit **Volcanic Ridge**, featuring **Deep Mud Pools** (slow drag & mud splashes), **Spring Launch Ramps**, and **flexing Log Bridges**.
-3. **Two Heavy Vehicles & Trail Power-Ups:** Unlock the colossal-tired **Titan Monster** and armored crawler **Tundra Tank**, and grab rotating **Coin Magnet**, **Roll-Cage Shield** (saving you once from an upside-down crash!), and **Nitro Canister** boosters spaced cleanly every **300m**.
-4. **Day–Night Cycle & Working Headlights:** Every terrestrial stage transitions smoothly through **Day**, **Golden Sunset**, **Night**, and **Dawn** as you climb farther, automatically firing bright conical **Headlight Beams** across the terrain after dusk.
-5. **Stunt Combos, Haptics & Synth Music:** Chain airtime, wheelies, and flips into a `2x`–`3x` **Stunt Combo Multiplier**, feel optional mobile **Vibration Haptics**, and drive to a procedural **Synth Groove** soundtrack with independent volume control (with balanced hard coin progression across track pickups, stunts, upgrades, and stages).
+3. **10 Unlockable Vehicles & Trail Power-Ups:** Collect & tune **Trail Jeep 4×4**, **Mountain Cycle**, **Scrambler Moto**, **Thar 4×4**, **Apex Dune Buggy**, **Crestline Bus**, **Titan Monster**, **Bugatti Hyper**, **Tundra Tank**, and **Apex F1**, and grab rotating **Coin Magnet**, **Roll-Cage Shield** (saving you once from an upside-down crash!), and **Nitro Canister** boosters spaced cleanly every **300m**.
+4. **Enhanced Graphics, Sun Rays & Metallic Paint:** Features atmospheric sunbeams, multi-layered ridge depth gradients, textured terrain strata with mineral/grass highlights, metallic-shaded vehicle bodywork, glossy canopies, custom alloy/spoked/F1 wheels, and glowing conical **Headlight Beams** after dusk.
+5. **Stunt Combos, Haptics & Synth Music:** Chain airtime, wheelies, and flips into a `2x`–`3x` **Stunt Combo Multiplier**, feel optional mobile **Vibration Haptics**, and drive to a procedural **Synth Groove** soundtrack with independent vehicle engine sound profiles and balanced hard coin progression.
 
 ---
 
@@ -98,10 +98,10 @@ Every biome reacts dynamically with multi-layered parallax weather particles, th
 
 ---
 
-### 7. Garage — 5 Vehicles & Upgrades (With Free Parts)
+### 7. Garage — 10 Vehicles & Upgrades (With Free Parts)
 ![Crestline Climb Garage and Vehicle Upgrades](docs/screenshots/02-garage-upgrades.png)
 
-- Unlock and drive five physics-tuned rides: **Trail Jeep 4×4**, **Scrambler Moto**, **Apex Dune Buggy**, **Titan Monster**, and **Tundra Tank**.
+- Unlock and drive ten physics-tuned rides: **Trail Jeep 4×4**, **Mountain Cycle**, **Scrambler Moto**, **Thar 4×4**, **Apex Dune Buggy**, **Crestline Bus**, **Titan Monster**, **Bugatti Hyper**, **Tundra Tank**, and **Apex F1**.
 - Upgrade **Engine**, **Suspension**, **Tires**, and **Fuel Tank** up to Level 5 using earned coins—or install **Free Vehicle Parts** earned from Daily Login streaks and Trophy milestones at zero coin cost.
 
 ---

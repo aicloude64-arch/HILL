@@ -20,10 +20,15 @@ const STAGE_NAMES: Record<string, string> = {
 
 const VEHICLE_NAMES: Record<string, string> = {
   jeep: 'Trail Jeep 4x4',
+  cycle: 'Mountain Cycle',
   moto: 'Scrambler Moto',
+  thar: 'Thar 4x4',
   buggy: 'Apex Dune Buggy',
+  bus: 'Crestline Bus',
   monster: 'Titan Monster',
+  bugatti: 'Bugatti Hyper',
   tank: 'Tundra Tank',
+  f1: 'Apex F1',
 };
 
 function escapeHtml(text: string): string {

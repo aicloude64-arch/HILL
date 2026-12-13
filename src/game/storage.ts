@@ -103,7 +103,18 @@ export function isValidStageId(s: unknown): s is StageId {
 }
 
 export function isValidVehicleId(v: unknown): v is VehicleId {
-  return v === 'jeep' || v === 'moto' || v === 'buggy' || v === 'monster' || v === 'tank';
+  return (
+    v === 'jeep' ||
+    v === 'cycle' ||
+    v === 'moto' ||
+    v === 'thar' ||
+    v === 'buggy' ||
+    v === 'bus' ||
+    v === 'monster' ||
+    v === 'bugatti' ||
+    v === 'tank' ||
+    v === 'f1'
+  );
 }
 
 export function createDefaultSave(): SaveData {
@@ -116,17 +127,27 @@ export function createDefaultSave(): SaveData {
     unlockedVehicles: ['jeep'],
     upgrades: {
       jeep: { ...DEFAULT_UPGRADES },
+      cycle: { ...DEFAULT_UPGRADES },
       moto: { ...DEFAULT_UPGRADES },
+      thar: { ...DEFAULT_UPGRADES },
       buggy: { ...DEFAULT_UPGRADES },
+      bus: { ...DEFAULT_UPGRADES },
       monster: { ...DEFAULT_UPGRADES },
+      bugatti: { ...DEFAULT_UPGRADES },
       tank: { ...DEFAULT_UPGRADES },
+      f1: { ...DEFAULT_UPGRADES },
     },
     customizations: {
       jeep: { ...DEFAULT_CUSTOMIZATIONS.jeep },
+      cycle: { ...DEFAULT_CUSTOMIZATIONS.cycle },
       moto: { ...DEFAULT_CUSTOMIZATIONS.moto },
+      thar: { ...DEFAULT_CUSTOMIZATIONS.thar },
       buggy: { ...DEFAULT_CUSTOMIZATIONS.buggy },
+      bus: { ...DEFAULT_CUSTOMIZATIONS.bus },
       monster: { ...DEFAULT_CUSTOMIZATIONS.monster },
+      bugatti: { ...DEFAULT_CUSTOMIZATIONS.bugatti },
       tank: { ...DEFAULT_CUSTOMIZATIONS.tank },
+      f1: { ...DEFAULT_CUSTOMIZATIONS.f1 },
     },
     bestDistances: {
       countryside: 0,
@@ -202,17 +223,27 @@ export function loadSave(): SaveData {
         : fallback.unlockedVehicles,
       upgrades: {
         jeep: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.jeep ?? {}) },
+        cycle: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.cycle ?? {}) },
         moto: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.moto ?? {}) },
+        thar: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.thar ?? {}) },
         buggy: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.buggy ?? {}) },
+        bus: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.bus ?? {}) },
         monster: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.monster ?? {}) },
+        bugatti: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.bugatti ?? {}) },
         tank: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.tank ?? {}) },
+        f1: { ...DEFAULT_UPGRADES, ...(parsed.upgrades?.f1 ?? {}) },
       },
       customizations: {
         jeep: sanitizeCustomization(parsed.customizations?.jeep, DEFAULT_CUSTOMIZATIONS.jeep),
+        cycle: sanitizeCustomization(parsed.customizations?.cycle, DEFAULT_CUSTOMIZATIONS.cycle),
         moto: sanitizeCustomization(parsed.customizations?.moto, DEFAULT_CUSTOMIZATIONS.moto),
+        thar: sanitizeCustomization(parsed.customizations?.thar, DEFAULT_CUSTOMIZATIONS.thar),
         buggy: sanitizeCustomization(parsed.customizations?.buggy, DEFAULT_CUSTOMIZATIONS.buggy),
+        bus: sanitizeCustomization(parsed.customizations?.bus, DEFAULT_CUSTOMIZATIONS.bus),
         monster: sanitizeCustomization(parsed.customizations?.monster, DEFAULT_CUSTOMIZATIONS.monster),
+        bugatti: sanitizeCustomization(parsed.customizations?.bugatti, DEFAULT_CUSTOMIZATIONS.bugatti),
         tank: sanitizeCustomization(parsed.customizations?.tank, DEFAULT_CUSTOMIZATIONS.tank),
+        f1: sanitizeCustomization(parsed.customizations?.f1, DEFAULT_CUSTOMIZATIONS.f1),
       },
       bestDistances,
       dailyReward: {
